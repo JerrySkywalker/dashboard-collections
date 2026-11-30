@@ -126,6 +126,25 @@ function Settings({ widget, labels, sources, apply }: {
   </form>
 }
 
+function ScrollableCardContent({ children, title }: { children: ReactNode; title: string }) {
+  const content = useRef<HTMLDivElement>(null)
+  const [scrollable, setScrollable] = useState(false)
+  useEffect(() => {
+    if (!content.current) return
+    const element = content.current
+    const measure = () => setScrollable(element.scrollHeight > element.clientHeight + 1 || element.scrollWidth > element.clientWidth + 1)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    if (element.firstElementChild) observer.observe(element.firstElementChild)
+    return () => observer.disconnect()
+  }, [children])
+  return <div ref={content} className="dc-card-content"
+    tabIndex={scrollable ? 0 : undefined} role={scrollable ? 'region' : undefined} aria-label={scrollable ? title : undefined}>
+    {children}
+  </div>
+}
 function widgetVariant(placement: GridPlacement, profile: LayoutProfile) {
   const widthFraction = placement.w / layoutColumns(profile)
   if (placement.h <= 2 || (profile === 'compact' && widthFraction < 1)) return 'compact' as const
@@ -140,7 +159,7 @@ export function DashboardSurface({
   const labels = words[locale]
   const [editing, setEditing] = useState(initialEditing)
   const [selected, setSelected] = useState<LayoutProfile | 'auto'>('auto')
-  const [viewportHeight, setViewportHeight] = useState(() => globalThis.window?.innerHeight ?? 768)
+  const [viewport, setViewport] = useState(() => ({ width: globalThis.window?.innerWidth ?? 1024, height: globalThis.window?.innerHeight ?? 768 }))
   const [dialog, setDialog] = useState<'gallery' | 'settings' | 'expand' | null>(null)
   const [widgetId, setWidgetId] = useState<string | null>(null)
   const [past, setPast] = useState<DashboardDocument[]>([])
@@ -149,11 +168,11 @@ export function DashboardSurface({
   const grid = useRef<HTMLDivElement>(null)
   const returnFocus = useRef<HTMLElement | null>(null)
   const { width, containerRef, mounted } = useContainerWidth({ initialWidth: 1024 })
-  const activeProfile = profile ?? (selected === 'auto' ? dashboard.defaultProfile ?? profileFor(width, viewportHeight) : selected)
+  const activeProfile = profile ?? (selected === 'auto' ? dashboard.defaultProfile ?? profileFor(width, viewport.height, viewport.width) : selected)
   const columns = layoutColumns(activeProfile)
 
   useEffect(() => {
-    const listener = () => setViewportHeight(window.innerHeight)
+    const listener = () => setViewport({ width: window.innerWidth, height: window.innerHeight })
     window.addEventListener('resize', listener, { passive: true })
     return () => window.removeEventListener('resize', listener)
   }, [])
@@ -318,9 +337,9 @@ export function DashboardSurface({
                   <h2>{widget.title}</h2>
                   <Control label={labels.expand} onClick={() => open('expand', widget.id)}><Maximize2 aria-hidden="true" size={13}/></Control>
                 </header>
-                <div className="dc-card-content">
+                <ScrollableCardContent title={widget.title}>
                   <WidgetView instance={widget} observation={observation} locale={locale} variant={widgetVariant(placements[widget.id], activeProfile)}/>
-                </div>
+                </ScrollableCardContent>
                 {editing && <footer className="dc-card-actions">
                   <Control label={labels.configure} onClick={() => open('settings', widget.id)}><Settings2 aria-hidden="true" size={15}/></Control>
                   <Control label={widget.locked ? labels.unlock : labels.lock} onClick={() => change({ ...widget, locked: !widget.locked })}>{widget.locked ? <Lock aria-hidden="true" size={15}/> : <Unlock aria-hidden="true" size={15}/>}</Control>

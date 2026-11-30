@@ -75,3 +75,11 @@ test('local persistence models 409 revision conflicts and separate profiles', as
   assert.equal(await secondary.load(first.id), undefined)
   await assert.rejects(() => primary.save(first, 0), (error: unknown) => error instanceof RevisionConflict && error.status === 409)
 })
+
+test('viewport orientation survives a desktop shell width cap', () => {
+  assert.equal(profileFor(1616, 2160, 3840), 'landscape')
+  assert.equal(profileFor(2800, 2160, 3840), 'ultrawide')
+  assert.equal(profileFor(2400, 1440, 3440), 'ultrawide')
+  assert.equal(profileFor(1220, 2560, 1440), 'portrait')
+  assert.equal(profileFor(490, 900, 1600), 'compact')
+})

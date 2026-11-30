@@ -67,7 +67,7 @@ function localizeDashboard(page: DashboardDocument, next: Locale): DashboardDocu
 }
 
 function App() {
-  const [locale, setLocale] = useState<Locale>(allowed(parameters.get('lang'), ['en', 'zh-CN']) ?? 'en')
+  const [locale, setLocale] = useState<Locale>(allowed(parameters.get('lang'), ['en', 'zh-CN'] as const) ?? 'en')
   const [theme, setTheme] = useState<Theme>(allowed(parameters.get('theme'), themes) ?? 'graphite')
   const [density, setDensity] = useState<Density>(allowed(parameters.get('density'), densities) ?? 'comfortable')
   const [deck, setDeck] = useState(() => restore(locale))

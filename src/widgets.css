@@ -299,3 +299,16 @@
   color: var(--dc-text, #e4e7ec);
   font-size: 1.15rem;
 }
+
+.dc-widget-view[data-variant="compact"] .dc-widget-quota {
+  gap: 0.18rem;
+  padding-block: 0;
+}
+.dc-widget-view[data-variant="compact"] .dc-widget-quota progress { block-size: 0.3rem; }
+.dc-widget-view[data-variant="compact"] .dc-widget-quota .dc-widget-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.2rem;
+  line-height: 1.18;
+}
+.dc-widget-view[data-variant="compact"] .dc-widget-quota .dc-widget-summary dt { font-size: 0.7rem; }

@@ -43,3 +43,25 @@ test('gallery search, add, configuration and compact no overflow', async ({ page
   await expect(page.getByRole('article', { name: 'Scheduled check' })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
+
+test('4K, ultrawide and portrait choose appropriate profiles and show quota facts', async ({ page }) => {
+  for (const { width, height, profile } of [
+    { width: 3840, height: 2160, profile: 'ultrawide' },
+    { width: 3440, height: 1440, profile: 'ultrawide' },
+    { width: 1920, height: 1080, profile: 'ultrawide' },
+    { width: 1080, height: 1920, profile: 'portrait' },
+  ]) {
+    await page.setViewportSize({ width, height })
+    await page.goto('/?template=operations')
+    await expect(page.getByTestId('dashboard-surface')).toHaveAttribute('data-profile', profile)
+    const quota = page.getByRole('article', { name: 'Capacity' })
+    const facts = quota.locator('.dc-widget-summary')
+    await expect(facts).toContainText('Used')
+    await expect(facts).toContainText('Limit')
+    await expect(facts).toContainText('Remaining')
+    expect(await facts.evaluate((element) => {
+      const container = element.closest('.dc-card-content')!.getBoundingClientRect()
+      return element.getBoundingClientRect().bottom <= container.bottom + 1
+    })).toBe(true)
+  }
+})

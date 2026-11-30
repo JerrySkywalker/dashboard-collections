@@ -8,7 +8,7 @@ export interface GridBounds {
 }
 
 export interface LayoutEngine {
-  profileFor(width: number, height: number): LayoutProfile
+  profileFor(width: number, height: number, viewportWidth?: number): LayoutProfile
   columns(profile: LayoutProfile): number
   resolve(document: DashboardDocument, profile: LayoutProfile, bounds: WidgetBounds): Record<string, GridPlacement>
   update(document: DashboardDocument, profile: LayoutProfile, widgetId: string, placement: GridPlacement, bounds: WidgetBounds): DashboardDocument
@@ -19,9 +19,9 @@ const columnsByProfile = { ultrawide: 24, landscape: 16, portrait: 8, compact: 4
 const defaultBounds: GridBounds = { minW: 2, minH: 2, maxW: 24, maxH: 24 }
 const defaultFor: WidgetBounds = () => defaultBounds
 
-export function profileFor(width: number, height: number): LayoutProfile {
+export function profileFor(width: number, height: number, viewportWidth = width): LayoutProfile {
   if (width < 560) return 'compact'
-  const aspect = width / Math.max(height, 1)
+  const aspect = viewportWidth / Math.max(height, 1)
   if (aspect < 0.92 || width < 940) return 'portrait'
   if (width >= 1800 && aspect >= 1.43) return 'ultrawide'
   return 'landscape'
