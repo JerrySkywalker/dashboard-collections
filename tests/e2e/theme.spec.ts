@@ -7,7 +7,7 @@ test('Theme Studio previews an explicit scheme, follows the OS, cancels and pers
   const studio = page.getByRole('region', { name: 'Theme Studio', exact: true })
   const surface = page.getByTestId('dashboard-surface')
   await studio.getByRole('button', { name: 'Jade' }).click()
-  await studio.getByLabel('Mode', { exact: true }).selectOption('system')
+  await studio.getByRole('combobox', { name: 'Mode', exact: true }).selectOption('system')
   await expect(surface).toHaveAttribute('data-appearance-mode', 'dark')
   await page.emulateMedia({ colorScheme: 'light' })
   await expect(surface).toHaveAttribute('data-appearance-mode', 'light')
