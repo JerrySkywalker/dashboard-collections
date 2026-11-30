@@ -206,6 +206,12 @@ export function DashboardSurface({
   const { width, containerRef, mounted } = useContainerWidth({ initialWidth: 1024 })
   const activeProfile = profile ?? (selected === 'auto' ? dashboard.defaultProfile ?? profileFor(width, viewport.height, viewport.width) : selected)
   const columns = layoutColumns(activeProfile)
+  const gridBounds = useCallback<WidgetBounds>((widget) => {
+    const base = bounds(widget)
+    return activeProfile === 'compact' && widget.type === 'quota'
+      ? { ...base, minH: Math.max(3, base.minH) }
+      : base
+  }, [activeProfile])
 
   useEffect(() => {
     const listener = () => setViewport({ width: window.innerWidth, height: window.innerHeight })
@@ -220,11 +226,11 @@ export function DashboardSurface({
     setWidgetId(null)
   }, [dashboard.id])
 
-  const placements = useMemo(() => layoutEngine.resolve(dashboard, activeProfile, bounds), [dashboard, activeProfile])
+  const placements = useMemo(() => layoutEngine.resolve(dashboard, activeProfile, gridBounds), [dashboard, activeProfile, gridBounds])
   const visible = dashboard.instances.filter(({ id }) => placements[id]?.visible !== false)
   const hidden = dashboard.instances.filter(({ id }) => placements[id]?.visible === false)
   const layout: LayoutItem[] = visible.map((widget) => {
-    const capability = bounds(widget)
+    const capability = gridBounds(widget)
     return {
       ...placements[widget.id], i: widget.id, static: !editing || widget.locked, minW: Math.min(capability.minW, columns),
       maxW: Math.min(capability.maxW, columns), minH: capability.minH, maxH: capability.maxH,
@@ -299,11 +305,11 @@ export function DashboardSurface({
   function setVisibility(id: string, visible: boolean) {
     const next = { ...placements, [id]: { ...placements[id], visible } }
     const updated = { ...dashboard, layouts: { ...dashboard.layouts, [activeProfile]: next } }
-    commit({ ...updated, layouts: { ...updated.layouts, [activeProfile]: layoutEngine.resolve(updated, activeProfile, bounds) } })
+    commit({ ...updated, layouts: { ...updated.layouts, [activeProfile]: layoutEngine.resolve(updated, activeProfile, gridBounds) } })
   }
 
   function place(id: string, next: GridPlacement) {
-    commit(layoutEngine.update(dashboard, activeProfile, id, next, bounds))
+    commit(layoutEngine.update(dashboard, activeProfile, id, next, gridBounds))
   }
 
   function move(event: KeyboardEvent, widget: WidgetInstance) {

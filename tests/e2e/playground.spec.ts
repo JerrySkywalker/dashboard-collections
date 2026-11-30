@@ -54,6 +54,7 @@ test('4K, ultrawide and portrait choose appropriate profiles and show quota fact
     { width: 1920, height: 1080, profile: 'ultrawide' },
     { width: 1080, height: 1920, profile: 'portrait' },
     { width: 430, height: 810, profile: 'compact', density: 'dense' },
+    { width: 430, height: 810, profile: 'compact' },
   ]) {
     await page.setViewportSize({ width, height })
     await page.goto('/?template=operations&density=' + (density ?? 'comfortable'))
