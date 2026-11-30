@@ -33,4 +33,4 @@ const initial = createDashboard('overview', 'Overview', [
 
 Pass a `DashboardDocument`, an `onChange` handler, and normalized `dataBySource` to `DashboardSurface`. Observations carry a source identifier, a quality state and an optional timestamped read model. Embedders can subscribe to visible source references. Persistence uses revision checks and validates imported documents. See [contracts and integration](docs/contracts.md).
 
-This is a source candidate. The project license decision and package publication are pending. See [third-party notices](NOTICE.md).
+Dashboard Collections first-party source is available under the [MIT License](LICENSE). Dependencies and separately licensed assets retain their own terms. Package publication requires separate approval. See [third-party notices](NOTICE.md).

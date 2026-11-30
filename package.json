@@ -2,10 +2,11 @@
   "name": "@dashboard-collections/framework",
   "version": "0.1.0-rc.4",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "MIT",
   "type": "module",
   "files": [
     "dist",
+    "LICENSE",
     "README.md",
     "README.zh-CN.md",
     "NOTICE.md"
