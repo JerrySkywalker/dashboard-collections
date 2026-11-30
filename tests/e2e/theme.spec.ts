@@ -29,4 +29,6 @@ test('candidate and RTL locales preserve card identities', async ({ page }) => {
   await page.goto('/?lang=ar-XB')
   await expect(page.getByTestId('dashboard-surface')).toHaveAttribute('dir', 'rtl')
   await expect(page.locator('[data-card-id="traffic"]')).toHaveCount(1)
+  await expect(page.locator('[data-card-id="traffic"] article')).toHaveAttribute('dir', 'rtl')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440)
 })

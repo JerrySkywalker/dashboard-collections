@@ -400,7 +400,7 @@ export function DashboardSurface({
       <span>{labels.hidden}</span>
       {hidden.map((widget) => <button type="button" className="dc-button" key={widget.id} aria-label={`${labels.show}: ${widget.title}`} onClick={() => setVisibility(widget.id, true)}>{widget.title}</button>)}
     </div>}
-    <div ref={containerRef} className="dc-grid-measure" aria-label={labels.layout}>
+    <div ref={containerRef} className="dc-grid-measure" dir="ltr" aria-label={labels.layout}>
       <div ref={grid}>
         {mounted && <ReactGridLayout width={width} layout={layout} className="dc-grid"
           gridConfig={{ cols: columns, rowHeight: density === 'dense' ? 55 : density === 'compact' ? 57 : 63, margin: [10, 10], containerPadding: [0, 0] }}
@@ -410,7 +410,7 @@ export function DashboardSurface({
           {visible.map((widget) => {
             const observation = observationFor(widget)
             return <div key={widget.id} className="dc-card-cell" data-card-id={widget.id} data-widget-type={widget.type}>
-              <article className="dc-card" aria-label={widget.title} data-group={widget.group} data-source-ref={widget.sourceRef}
+              <article className="dc-card" dir={localeDetails[locale].direction} aria-label={widget.title} data-group={widget.group} data-source-ref={widget.sourceRef}
                 data-observation={observation?.quality ?? 'unavailable'}>
                 <header className={`dc-card-header${editing && !widget.locked ? ' dc-drag-handle' : ''}`}>
                   {editing && !widget.locked && <button type="button" className="dc-grip" onKeyDown={(event) => move(event, widget)} aria-label={labels.movement}><Grip aria-hidden="true" size={14}/></button>}
