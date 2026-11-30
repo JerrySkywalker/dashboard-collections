@@ -1,25 +1,28 @@
 import { expect, test } from '@playwright/test'
 
-test('selects a bounded fixture measurement and retains it through reload', async ({ page }) => {
+test('selects a bounded fixture measurement and retains it through reload', async ({ page }, evidence) => {
   await page.goto('/')
   const center = page.getByRole('button', { name: 'Source Center' })
   await center.click()
   await expect(page.getByText('Dashboard Collections · Fixture · 1.0')).toBeVisible()
+  await page.screenshot({ path: evidence.outputPath('fixture-source-center.png') })
   await center.click()
 
   await page.getByRole('button', { name: 'Edit dashboard' }).click()
   const card = page.locator('article.dc-card').filter({ has: page.getByRole('button', { name: 'Configure widget' }) }).first()
   await card.getByRole('button', { name: 'Configure widget' }).click()
   const dialog = page.getByRole('dialog', { name: 'Configure widget' })
-  await dialog.getByLabel('Binding source', { exact: true }).selectOption('playground')
-  await dialog.getByLabel('Entity', { exact: true }).selectOption('workspace')
-  const measurement = dialog.getByLabel('Measurement', { exact: true })
+  await dialog.getByRole('combobox', { name: 'Binding source', exact: true }).selectOption('playground')
+  await dialog.getByRole('combobox', { name: 'Entity', exact: true }).selectOption('workspace')
+  const measurement = dialog.getByRole('combobox', { name: 'Measurement', exact: true })
   const metricId = await measurement.locator('option:not([value=""]):not([disabled])').first().getAttribute('value')
   expect(metricId).toBeTruthy()
   await measurement.selectOption(metricId!)
   await dialog.getByRole('button', { name: 'Preview', exact: true }).click()
   await expect(dialog.getByRole('button', { name: 'Preview', exact: true })).toBeEnabled()
   await expect(dialog.getByText('Available · Observed')).toBeVisible()
+  await expect(dialog.getByText('Preview unavailable')).toHaveCount(0)
+  await page.screenshot({ path: evidence.outputPath('fixture-binding-preview.png') })
   await dialog.getByRole('button', { name: 'Apply', exact: true }).click()
   await expect(dialog).toHaveCount(0)
   await expect(page.locator('article[data-binding-widget]')).toHaveCount(1)
@@ -28,7 +31,7 @@ test('selects a bounded fixture measurement and retains it through reload', asyn
   await expect(page.locator('article[data-binding-widget]')).toHaveCount(1)
   await page.getByRole('button', { name: 'Edit dashboard' }).click()
   await page.locator('article[data-binding-widget]').getByRole('button', { name: 'Configure widget' }).click()
-  await expect(dialog.getByLabel('Measurement', { exact: true })).toHaveValue(metricId!)
+  await expect(measurement).toHaveValue(metricId!)
 })
 
 test('PWA scope isolates normal routes and offline serves a cacheless unavailable page', async ({ page, context }) => {
