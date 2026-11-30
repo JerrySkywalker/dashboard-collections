@@ -3,6 +3,7 @@ import { Copy, Eye, Grip, LayoutGrid, Lock, Maximize2, Pencil, Plus, Redo2, Sett
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import ReactGridLayout, { noCompactor, useContainerWidth, type LayoutItem } from 'react-grid-layout'
 import { layoutProfiles, type DashboardDocument, type Density, type GridPlacement, type LayoutProfile, type Locale, type Observation, type Observations, type Theme, type WidgetInstance } from './contracts.js'
+import { createFixtureObservations } from './fixtures.js'
 import { layoutColumns, layoutEngine, profileFor, type WidgetBounds } from './layout.js'
 import { getWidgetDefinition, validateWidgetSettings, WidgetView, widgetRegistry } from './widgets.js'
 
@@ -16,6 +17,7 @@ const words = {
     settingsHint: 'Choose a data source and adjust the widget settings.', expand: 'Expand widget', hidden: 'Hidden on this profile',
     hide: 'Hide on this profile', show: 'Show on this profile', noWidgets: 'This dashboard has no visible widgets.', noSource: 'Unbound',
     movement: 'Use arrow keys to move. Hold Shift and use arrow keys to resize.',
+    preview: 'Preview', category: 'Widget category', all: 'All categories', metrics: 'Metrics', operations: 'Operations', records: 'Records', charts: 'Charts', synthetic: 'Synthetic preview',
     layout: 'Card grid', use: 'Add', noneFound: 'No matching widgets.', issues: 'Check the widget settings.',
   },
   'zh-CN': {
@@ -27,6 +29,7 @@ const words = {
     settingsHint: '选择数据源并调整控件设置。', expand: '放大控件', hidden: '本布局已隐藏',
     hide: '在本布局隐藏', show: '在本布局显示', noWidgets: '此看板没有可见控件。', noSource: '未绑定',
     movement: '方向键移动。按住 Shift 并按方向键调整大小。',
+    preview: '预览', category: '控件类别', all: '全部类别', metrics: '指标', operations: '运行', records: '记录', charts: '图表', synthetic: '模拟数据预览',
     layout: '卡片网格', use: '添加', noneFound: '没有匹配的控件。', issues: '请检查控件设置。',
   },
 } as const
@@ -78,25 +81,58 @@ function CardDialog({ title, description, closeLabel, content, container, dismis
   </Dialog.Root>
 }
 
+function previewObservation(type: string, locale: Locale): Observation {
+  const sourceId = 'widget-preview'
+  const partial: Observation = { sourceId, quality: 'estimated' }
+  const zh = locale === 'zh-CN'
+  if (type === 'countdown') return { ...partial, model: { kind: 'events', items: [{ id: 'check', title: zh ? '计划检查' : 'Planned review', at: '2050-01-01T00:00:00Z' }] } }
+  if (type === 'table' || type === 'list') return { ...partial, model: { kind: 'table',
+    columns: [{ key: 'name', label: zh ? '名称' : 'Name' }, { key: 'count', label: zh ? '计数' : 'Count' }],
+    rows: [{ name: 'Orchid', count: 7 }, { name: 'Linden', count: null }],
+  } }
+  if (type === 'markdown') return { ...partial, model: { kind: 'markdown', text: zh ? '**运行记录**\n模拟环境的工作摘要。' : '**Operations note**\nSummary for the sample environment.' } }
+  if (type === 'link') return { ...partial, model: { kind: 'links', items: [{ id: 'guide', label: zh ? '示例指南' : 'Sample guide', href: 'https://example.invalid/guide' }] } }
+  const supported = getWidgetDefinition(type)?.models ?? []
+  const matching = Object.values(createFixtureObservations(locale)).find((observation) => observation?.model && supported.includes(observation.model.kind))
+  return { ...partial, model: matching?.model }
+}
+
+const categories = ['all', 'metrics', 'operations', 'records', 'charts'] as const
+
 function Gallery({ locale, labels, onAdd }: { locale: Locale; labels: Words; onAdd: (type: string) => void }) {
   const [query, setQuery] = useState('')
-  const matches = Object.values(widgetRegistry).filter((item) => {
-    const search = query.trim().toLocaleLowerCase(locale)
-    return [item.type, item.title[locale], item.category].some((value) => value?.toLocaleLowerCase(locale).includes(search))
-  })
+  const [category, setCategory] = useState<typeof categories[number]>('all')
+  const [preview, setPreview] = useState<string>()
+  const search = query.trim().toLocaleLowerCase(locale)
+  const matches = Object.values(widgetRegistry).filter((item) => (category === 'all' || item.category === category)
+    && [item.type, item.title[locale], labels[item.category]].some((candidate) => candidate.toLocaleLowerCase(locale).includes(search)))
   return <>
-    <input className="dc-input" autoFocus type="search" aria-label={labels.search} placeholder={labels.search} value={query} onChange={(event) => setQuery(event.target.value)}/>
+    <div className="dc-gallery-filters">
+      <input className="dc-input" autoFocus type="search" aria-label={labels.search} placeholder={labels.search} value={query} onChange={(event) => setQuery(event.target.value)}/>
+      <select className="dc-input" aria-label={labels.category} value={category} onChange={(event) => setCategory(event.target.value as typeof category)}>
+        {categories.map((key) => <option key={key} value={key}>{labels[key]}</option>)}
+      </select>
+    </div>
     <ul className="dc-gallery" data-testid="widget-gallery">
-      {matches.map((item) => <li key={item.type}>
-        <div className="dc-gallery-glyph" aria-hidden="true"><LayoutGrid size={18}/></div>
-        <div className="dc-gallery-description"><strong>{item.title[locale]}</strong><span>{item.type}</span></div>
-        <button className="dc-button" type="button" onClick={() => onAdd(item.type)} aria-label={`${labels.use} ${item.title[locale]}`}><Plus size={15} aria-hidden="true"/>{labels.use}</button>
-      </li>)}
+      {matches.map((item) => {
+        const name = item.title[locale]
+        const active = preview === item.type
+        return <li key={item.type}>
+          <div className="dc-gallery-row">
+            <div className="dc-gallery-description"><strong>{name}</strong><span>{labels[item.category]}</span></div>
+            <button className="dc-button" type="button" aria-expanded={active} aria-label={`${labels.preview} ${name}`} onClick={() => setPreview(active ? undefined : item.type)}>{labels.preview}</button>
+            <button className="dc-button" type="button" onClick={() => onAdd(item.type)} aria-label={`${labels.use} ${name}`}><Plus size={15} aria-hidden="true"/>{labels.use}</button>
+          </div>
+          {active && <section className="dc-gallery-preview" aria-label={`${labels.preview} ${name}`}>
+            <p>{labels.synthetic}</p>
+            <WidgetView instance={{ id: 'preview', type: item.type, title: name, sourceRef: 'widget-preview' }} observation={previewObservation(item.type, locale)} locale={locale} variant="compact"/>
+          </section>}
+        </li>
+      })}
     </ul>
     {!matches.length && <p className="dc-muted">{labels.noneFound}</p>}
   </>
 }
-
 function Settings({ widget, labels, sources, apply }: {
   widget: WidgetInstance; labels: Words; sources: Array<{ id: string; label: string }>; apply: (next: WidgetInstance) => void
 }) {
@@ -323,7 +359,7 @@ export function DashboardSurface({
     <div ref={containerRef} className="dc-grid-measure" aria-label={labels.layout}>
       <div ref={grid}>
         {mounted && <ReactGridLayout width={width} layout={layout} className="dc-grid"
-          gridConfig={{ cols: columns, rowHeight: density === 'dense' ? 51 : density === 'compact' ? 57 : 63, margin: [10, 10], containerPadding: [0, 0] }}
+          gridConfig={{ cols: columns, rowHeight: density === 'dense' ? 55 : density === 'compact' ? 57 : 63, margin: [10, 10], containerPadding: [0, 0] }}
           dragConfig={{ enabled: editing, handle: '.dc-drag-handle' }}
           resizeConfig={{ enabled: editing, handles: ['se'] }}
           compactor={noCompactor} onDragStop={settleGrid} onResizeStop={settleGrid}>
@@ -334,7 +370,7 @@ export function DashboardSurface({
                 data-observation={observation?.quality ?? 'unavailable'}>
                 <header className={`dc-card-header${editing && !widget.locked ? ' dc-drag-handle' : ''}`}>
                   {editing && !widget.locked && <button type="button" className="dc-grip" onKeyDown={(event) => move(event, widget)} aria-label={labels.movement}><Grip aria-hidden="true" size={14}/></button>}
-                  <h2>{widget.title}</h2>
+                  <h2>{widget.title}{widget.group && <small className="dc-card-group">{widget.group}</small>}</h2>
                   <Control label={labels.expand} onClick={() => open('expand', widget.id)}><Maximize2 aria-hidden="true" size={13}/></Control>
                 </header>
                 <ScrollableCardContent title={widget.title}>

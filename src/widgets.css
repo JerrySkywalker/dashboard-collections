@@ -312,3 +312,8 @@
   line-height: 1.18;
 }
 .dc-widget-view[data-variant="compact"] .dc-widget-quota .dc-widget-summary dt { font-size: 0.7rem; }
+
+.dc-widget-view[data-variant="compact"][data-widget="quota"] { gap: 0.18rem; }
+.dc-widget-view[data-variant="compact"][data-widget="quota"] .dc-widget-quality { line-height: 1.15; }
+.dc-widget-view[data-variant="compact"][data-widget="quota"] .dc-widget-list-main { line-height: 1.15; }
+.dc-widget-view[data-variant="compact"][data-widget="quota"] .dc-widget-summary { line-height: 1.12; }

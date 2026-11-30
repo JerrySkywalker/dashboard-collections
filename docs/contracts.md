@@ -1,6 +1,6 @@
 # Public contracts
 
-The source candidate identifies itself as `@dashboard-collections/framework@0.1.0-rc.2`. Import browser-safe widget and layout APIs from the package root, the stylesheet from `/styles.css`, and optional source registry/query and adapter functions from `/data` and `/integrations`. The explicit `/server` entry has a Node-only export condition. Trusted hosts own endpoint configuration, DNS/egress, permission scopes and credential resolution.
+The source candidate identifies itself as `@dashboard-collections/framework@0.1.0-rc.3`. Import browser-safe widget and layout APIs from the package root, the stylesheet from `/styles.css`, and optional source registry/query and adapter functions from `/data` and `/integrations`. The explicit `/server` entry has a Node-only export condition. Trusted hosts own endpoint configuration, DNS/egress, permission scopes and credential resolution.
 
 ## Dashboard document
 

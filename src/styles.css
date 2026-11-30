@@ -156,10 +156,14 @@
 .dc-dialog > p, .dc-muted { color: var(--dc-muted); }
 .dc-input { display: block; inline-size: 100%; min-inline-size: 0; padding: 8px 10px; }
 .dc-gallery { list-style: none; display: grid; gap: 8px; margin-block: 14px 0; padding: 0; }
-.dc-gallery li { display: flex; gap: 10px; align-items: center; border: 1px solid var(--dc-border); border-radius: 6px; padding: 7px; }
+.dc-gallery li { display: grid; gap: 8px; border: 1px solid var(--dc-border); border-radius: 6px; padding: 7px; }
 .dc-gallery-description { flex: 1; display: flex; flex-direction: column; min-inline-size: 0; overflow-wrap: anywhere; }
 .dc-gallery-description span { color: var(--dc-muted); font-size: .8rem; }
-.dc-gallery-glyph { display: grid; place-items: center; background: var(--dc-elevated); border-radius: 6px; inline-size: 34px; block-size: 34px; color: var(--dc-blue); }
+.dc-gallery-filters { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 6px; }
+.dc-gallery-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.dc-gallery-preview { padding: 8px; border: 1px solid var(--dc-border); border-radius: 6px; }
+.dc-gallery-preview > p { margin: 0 0 4px; color: var(--dc-muted); }
+.dc-card-group { display: block; color: var(--dc-accent); font-weight: 500; }
 .dc-settings { display: grid; gap: 10px; }
 .dc-settings label { display: grid; gap: 4px; color: var(--dc-muted); }
 .dc-settings .dc-primary { justify-self: start; }
@@ -182,3 +186,12 @@
   outline-offset: -2px;
   border-radius: 3px;
 }
+
+/* Preserve the full three-value quota summary in a two-row card. */
+.dc-card:has(.dc-widget-view[data-variant="compact"][data-widget="quota"]) {
+  padding-block: calc(var(--dc-spacing) * .5);
+}
+.dc-card:has(.dc-widget-view[data-variant="compact"][data-widget="quota"]) .dc-card-header {
+  margin-block-end: 4px;
+}
+.dc-card-header .dc-icon-button { padding: 0; }

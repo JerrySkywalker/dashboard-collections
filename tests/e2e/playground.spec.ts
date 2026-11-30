@@ -34,6 +34,9 @@ test('gallery search, add, configuration and compact no overflow', async ({ page
   await page.getByRole('button', { name: 'Edit dashboard' }).click()
   await page.getByRole('button', { name: 'Add widget' }).click()
   await page.getByRole('searchbox', { name: 'Search widgets' }).fill('countdown')
+  await page.getByLabel('Widget category').selectOption('operations')
+  await page.getByRole('button', { name: 'Preview Countdown' }).click()
+  await expect(page.getByRole('region', { name: 'Preview Countdown' })).toContainText('Synthetic preview')
   await page.getByRole('button', { name: 'Add Countdown' }).click()
   const card = page.getByRole('article', { name: 'Countdown' })
   await expect(card).toBeVisible()
@@ -45,14 +48,15 @@ test('gallery search, add, configuration and compact no overflow', async ({ page
 })
 
 test('4K, ultrawide and portrait choose appropriate profiles and show quota facts', async ({ page }) => {
-  for (const { width, height, profile } of [
+  for (const { width, height, profile, density } of [
     { width: 3840, height: 2160, profile: 'ultrawide' },
     { width: 3440, height: 1440, profile: 'ultrawide' },
     { width: 1920, height: 1080, profile: 'ultrawide' },
     { width: 1080, height: 1920, profile: 'portrait' },
+    { width: 430, height: 810, profile: 'compact', density: 'dense' },
   ]) {
     await page.setViewportSize({ width, height })
-    await page.goto('/?template=operations')
+    await page.goto('/?template=operations&density=' + (density ?? 'comfortable'))
     await expect(page.getByTestId('dashboard-surface')).toHaveAttribute('data-profile', profile)
     const quota = page.getByRole('article', { name: 'Capacity' })
     const facts = quota.locator('.dc-widget-summary')
@@ -62,6 +66,33 @@ test('4K, ultrawide and portrait choose appropriate profiles and show quota fact
     expect(await facts.evaluate((element) => {
       const container = element.closest('.dc-card-content')!.getBoundingClientRect()
       return element.getBoundingClientRect().bottom <= container.bottom + 1
-    })).toBe(true)
+    }), width + "x" + height + " " + (density ?? "comfortable")).toBe(true)
   }
+})
+
+test('pointer drag and resize settle with a non-overlapping grid', async ({ page }) => {
+  await page.goto('/?template=operations')
+  await page.getByRole('button', { name: 'Edit dashboard' }).click()
+  const card = page.locator('[data-card-id="traffic"]')
+  const header = card.locator('.dc-drag-handle')
+  const start = (await header.boundingBox())!
+  await page.mouse.move(start.x + 63, start.y + 10)
+  await page.mouse.down()
+  await page.mouse.move(start.x + 63, start.y + 170, { steps: 8 })
+  await page.mouse.up()
+  await expect.poll(async () => (await header.boundingBox())!.y).toBeGreaterThan(start.y + 90)
+
+  const initial = (await card.boundingBox())!
+  const handle = card.locator('.react-resizable-handle-se')
+  const size = (await handle.boundingBox())!
+  await page.mouse.move(size.x + size.width / 2, size.y + size.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(size.x + size.width / 2 + 100, size.y + size.height / 2 + 74, { steps: 8 })
+  await page.mouse.up()
+  await expect.poll(async () => (await card.boundingBox())!.width).toBeGreaterThan(initial.width + 40)
+  await expect.poll(() => page.locator('[data-card-id]').evaluateAll((items) => {
+    const cards = items.map((item) => item.getBoundingClientRect())
+    return cards.some((a, i) => cards.slice(i + 1).some((b) =>
+      a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1))
+  })).toBe(false)
 })
