@@ -3,6 +3,7 @@ import { Copy, Eye, Grip, LayoutGrid, Lock, Maximize2, Pencil, Plus, Redo2, Sett
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import ReactGridLayout, { noCompactor, useContainerWidth, type LayoutItem } from 'react-grid-layout'
 import { layoutProfiles, type DashboardDocument, type Density, type GridPlacement, type LayoutProfile, type Locale, type Observation, type Observations, type Theme, type WidgetInstance } from './contracts.js'
+import { instanceLimit, parseDashboard, type DashboardPolicy } from './core.js'
 import { createFixtureObservations } from './fixtures.js'
 import { layoutColumns, layoutEngine, profileFor, type WidgetBounds } from './layout.js'
 import { getWidgetDefinition, validateWidgetSettings, WidgetView, widgetRegistry } from './widgets.js'
@@ -46,6 +47,7 @@ export interface DashboardSurfaceProps {
   availableSources?: Array<{ id: string; label: string }>
   initialEditing?: boolean
   showToolbar?: boolean
+  persistencePolicy?: DashboardPolicy
   onVisibleSourceRefsChange?: (sourceRefs: readonly string[]) => void
 }
 
@@ -156,7 +158,7 @@ function Settings({ widget, labels, sources, apply }: {
       {sources.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
     </select></label>
     <label>{labels.group}<input className="dc-input" maxLength={64} value={group} onChange={(event) => setGroup(event.target.value)}/></label>
-    <label>{labels.settings}<textarea className="dc-input" spellCheck={false} value={settings} rows={5} maxLength={8000} onChange={(event) => setSettings(event.target.value)}/></label>
+    <label>{labels.settings}<textarea className="dc-input" spellCheck={false} value={settings} rows={5} maxLength={56_000} onChange={(event) => setSettings(event.target.value)}/></label>
     {issue && <p className="dc-error" role="alert">{issue}</p>}
     <button className="dc-button dc-primary" type="submit">{labels.save}</button>
   </form>
@@ -190,7 +192,7 @@ function widgetVariant(placement: GridPlacement, profile: LayoutProfile) {
 
 export function DashboardSurface({
   dashboard, onChange, dataBySource = defaultObservations, locale = 'en', theme = 'graphite', density = 'comfortable',
-  profile, availableSources = defaultSources, initialEditing = false, showToolbar = true, onVisibleSourceRefsChange,
+  profile, availableSources = defaultSources, initialEditing = false, showToolbar = true, persistencePolicy, onVisibleSourceRefsChange,
 }: DashboardSurfaceProps) {
   const labels = words[locale]
   const [editing, setEditing] = useState(initialEditing)
@@ -198,6 +200,7 @@ export function DashboardSurface({
   const [viewport, setViewport] = useState(() => ({ width: globalThis.window?.innerWidth ?? 1024, height: globalThis.window?.innerHeight ?? 768 }))
   const [dialog, setDialog] = useState<'gallery' | 'settings' | 'expand' | null>(null)
   const [widgetId, setWidgetId] = useState<string | null>(null)
+  const [invalidEdit, setInvalidEdit] = useState(false)
   const [past, setPast] = useState<DashboardDocument[]>([])
   const [future, setFuture] = useState<DashboardDocument[]>([])
   const root = useRef<HTMLDivElement>(null)
@@ -206,6 +209,7 @@ export function DashboardSurface({
   const { width, containerRef, mounted } = useContainerWidth({ initialWidth: 1024 })
   const activeProfile = profile ?? (selected === 'auto' ? dashboard.defaultProfile ?? profileFor(width, viewport.height, viewport.width) : selected)
   const columns = layoutColumns(activeProfile)
+  const atCardLimit = dashboard.instances.length >= instanceLimit(persistencePolicy)
   const gridBounds = useCallback<WidgetBounds>((widget) => {
     const base = bounds(widget)
     return activeProfile === 'compact' && widget.type === 'quota'
@@ -224,6 +228,7 @@ export function DashboardSurface({
     setFuture([])
     setDialog(null)
     setWidgetId(null)
+    setInvalidEdit(false)
   }, [dashboard.id])
 
   const placements = useMemo(() => layoutEngine.resolve(dashboard, activeProfile, gridBounds), [dashboard, activeProfile, gridBounds])
@@ -258,11 +263,16 @@ export function DashboardSurface({
   }, [dashboard.instances, placements, mounted, onVisibleSourceRefsChange])
 
   const commit = useCallback((next: DashboardDocument) => {
-    if (next === dashboard) return
+    if (next === dashboard) return false
+    let candidate: DashboardDocument
+    try { candidate = parseDashboard(next, persistencePolicy) }
+    catch { setInvalidEdit(true); return false }
+    setInvalidEdit(false)
     setPast((history) => [...history.slice(-49), dashboard])
     setFuture([])
-    onChange(next)
-  }, [dashboard, onChange])
+    onChange(candidate)
+    return true
+  }, [dashboard, onChange, persistencePolicy])
 
   function undo() {
     const previous = past.at(-1)
@@ -281,15 +291,14 @@ export function DashboardSurface({
   }
 
   function add(type: string, duplicate?: WidgetInstance) {
-    if (dashboard.instances.length >= 100) return
+    if (atCardLimit) return
     const definition = getWidgetDefinition(type)
     const instance = {
       ...duplicate, id: `widget-${globalThis.crypto.randomUUID()}`, type,
       title: duplicate?.title ?? definition?.title[locale] ?? type,
       locked: false,
     }
-    commit({ ...dashboard, instances: [...dashboard.instances, instance] })
-    close()
+    if (commit({ ...dashboard, instances: [...dashboard.instances, instance] })) close()
   }
 
   function remove(id: string) {
@@ -299,7 +308,7 @@ export function DashboardSurface({
   }
 
   function change(widget: WidgetInstance) {
-    commit({ ...dashboard, instances: dashboard.instances.map((item) => item.id === widget.id ? widget : item) })
+    return commit({ ...dashboard, instances: dashboard.instances.map((item) => item.id === widget.id ? widget : item) })
   }
 
   function setVisibility(id: string, visible: boolean) {
@@ -351,13 +360,14 @@ export function DashboardSurface({
         {editing && <>
           <Control label={labels.undo} disabled={!past.length} onClick={undo}><Undo2 aria-hidden="true" size={16}/></Control>
           <Control label={labels.redo} disabled={!future.length} onClick={redo}><Redo2 aria-hidden="true" size={16}/></Control>
-          <button type="button" className="dc-button dc-primary" aria-label={labels.add} disabled={dashboard.instances.length >= 100} onClick={() => open('gallery')}><Plus aria-hidden="true" size={16}/>{labels.add}</button>
+          <button type="button" className="dc-button dc-primary" aria-label={labels.add} disabled={atCardLimit} onClick={() => open('gallery')}><Plus aria-hidden="true" size={16}/>{labels.add}</button>
         </>}
         <button type="button" className="dc-button" aria-label={editing ? labels.observe : labels.edit} aria-pressed={editing}
           onClick={() => setEditing(!editing)}>{editing ? <Eye aria-hidden="true" size={16}/> : <Pencil aria-hidden="true" size={16}/>}
           {editing ? labels.observe : labels.edit}</button>
       </div>
     </div>}
+    {invalidEdit && <p role="alert" className="dc-empty">{labels.issues}</p>}
     {editing && hidden.length > 0 && <div className="dc-hidden" aria-label={labels.hidden}>
       <span>{labels.hidden}</span>
       {hidden.map((widget) => <button type="button" className="dc-button" key={widget.id} aria-label={`${labels.show}: ${widget.title}`} onClick={() => setVisibility(widget.id, true)}>{widget.title}</button>)}
@@ -385,7 +395,7 @@ export function DashboardSurface({
                 {editing && <footer className="dc-card-actions">
                   <Control label={labels.configure} onClick={() => open('settings', widget.id)}><Settings2 aria-hidden="true" size={15}/></Control>
                   <Control label={widget.locked ? labels.unlock : labels.lock} onClick={() => change({ ...widget, locked: !widget.locked })}>{widget.locked ? <Lock aria-hidden="true" size={15}/> : <Unlock aria-hidden="true" size={15}/>}</Control>
-                  <Control label={labels.duplicate} disabled={dashboard.instances.length >= 100} onClick={() => add(widget.type, widget)}><Copy aria-hidden="true" size={15}/></Control>
+                  <Control label={labels.duplicate} disabled={atCardLimit} onClick={() => add(widget.type, widget)}><Copy aria-hidden="true" size={15}/></Control>
                   <Control label={labels.hide} onClick={() => setVisibility(widget.id, false)}><Eye aria-hidden="true" size={15}/></Control>
                   <Control label={labels.remove} onClick={() => remove(widget.id)}><Trash2 aria-hidden="true" size={15}/></Control>
                 </footer>}
@@ -399,7 +409,7 @@ export function DashboardSurface({
     {dialog === 'gallery' && <CardDialog title={labels.gallery} description={labels.galleryHint} container={root.current} closeLabel={labels.close} dismiss={close}
       content={<Gallery locale={locale} labels={labels} onAdd={add}/>}/>}
     {dialog === 'settings' && activeWidget && <CardDialog title={labels.configure} description={labels.settingsHint} container={root.current} closeLabel={labels.close} dismiss={close}
-      content={<Settings widget={activeWidget} labels={labels} sources={availableSources} apply={(updated) => { change(updated); close() }}/>}/>}
+      content={<Settings widget={activeWidget} labels={labels} sources={availableSources} apply={(updated) => { if (change(updated)) close() }}/>}/>}
     {dialog === 'expand' && activeWidget && <CardDialog title={activeWidget.title} container={root.current} closeLabel={labels.close} dismiss={close}
       content={<div className="dc-expanded"><WidgetView instance={activeWidget} observation={observationFor(activeWidget)} locale={locale} variant="expanded"/></div>}/>}
   </section>

@@ -24,6 +24,10 @@
       "types": "./dist/contracts.d.ts",
       "import": "./dist/contracts.js"
     },
+    "./document": {
+      "types": "./dist/core.d.ts",
+      "import": "./dist/core.js"
+    },
     "./data": {
       "types": "./dist/data.d.ts",
       "import": "./dist/data.js"

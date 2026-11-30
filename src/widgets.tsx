@@ -325,7 +325,7 @@ function localContent(type: string, settings: WidgetSettings, { locale, variant,
     if (text) return <div className="dc-widget-markdown">{markdownBlocks(text, variant)}</div>;
   }
   if (type === 'link') {
-    const url = settingText(settings, 'url');
+    const url = settingText(settings, 'href');
     if (url) return <ExternalLink url={url}>{settingText(settings, 'label') ?? new URL(url).hostname}</ExternalLink>;
   }
   if (type === 'countdown') {
