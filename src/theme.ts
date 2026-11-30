@@ -78,7 +78,8 @@ function version(value: unknown): number {
 }
 function readable(value: unknown, length: number): string {
   if (typeof value !== 'string' || value.length > length || !value.trim() ||
-    /[<>\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u.test(value)) return reject('display text')
+    /[<>\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u.test(value) ||
+    /https?:\/\/|url\s*\(|@import|-----BEGIN |(?:gh[psor]_|github_pat_|sk-)[A-Za-z0-9_-]{12,}/i.test(value)) return reject('display text')
   return value
 }
 function translated(value: unknown, length: number): TranslatedName {

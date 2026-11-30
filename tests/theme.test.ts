@@ -49,6 +49,7 @@ test('theme import rejects unsafe metadata and token graphs', () => {
     { ...raw, variants: { dark: { spacing: { $type: 'dimension', $value: '10000px' } } } },
     { ...raw, variants: { dark: {}, oled: { canvas: { $type: 'color', $value: '#010101' } } } },
     { ...raw, name: { en: '<script>' } },
+    { ...raw, description: { en: 'Read https://example.invalid/description' } },
     JSON.parse('{"__proto__":{"id":"test"}}'),
     ' '.repeat(66_000),
   ]) assert.throws(() => parseThemePack(invalid), /Invalid theme/)
