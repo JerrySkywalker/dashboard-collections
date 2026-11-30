@@ -1,6 +1,9 @@
 import type { Locale, ReadModel, WidgetVariant } from './contracts.js';
+import { localeBundle, validTimeZone } from './i18n.js';
+import { catalogLabels } from './locales/catalog.js';
 
-type Copy = Record<Locale, string>;
+type FoundationLocale = 'en' | 'zh-CN';
+type Copy = Record<FoundationLocale, string>;
 type SettingValue = boolean | number | string;
 export type WidgetSettings = Record<string, SettingValue>;
 export type WidgetCategory = 'metrics' | 'operations' | 'records' | 'charts';
@@ -90,6 +93,17 @@ const definitions = [
 export const widgetRegistry: Readonly<Record<string, WidgetDefinition>> =
   Object.freeze(Object.fromEntries(definitions.map(definition => [definition.type, definition])));
 
+function catalog(locale: FoundationLocale) {
+  return catalogLabels(Object.fromEntries(definitions.map(item => [item.type, [item.title[locale], item.description[locale]]])));
+}
+export const catalogMessages = localeBundle('dc.catalog', catalog('en'), { 'zh-CN': catalog('zh-CN') }, {
+  'zh-TW': () => import('./locales/zh-TW.js').then(module => module.catalog),
+  'ja-JP': () => import('./locales/ja-JP.js').then(module => module.catalog),
+});
+export function getWidgetText(item: WidgetDefinition, locale: Locale, field: 'title' | 'description'): string {
+  return catalogMessages.messages(locale)[item.type + '.' + field] ?? item[field].en;
+}
+
 export function getWidgetDefinition(type: string): WidgetDefinition | undefined {
   const canonical = type === 'multi-window-quota' ? 'multi-window' : type;
   return Object.hasOwn(widgetRegistry, canonical) ? widgetRegistry[canonical] : undefined;
@@ -99,7 +113,9 @@ export function safeWidgetUrl(value: string): string | undefined {
   if (value.length > 2048 || !/^https:\/\/[^/]/i.test(value) || /[\s\u0000-\u001f\u007f\\?#]/.test(value)) return undefined;
   try {
     const url = new URL(value);
-    if (url.protocol === 'https:' && !url.username && !url.password && url.href.length <= 2048) return url.href;
+    const hostname = url.hostname.replace(/\.$/, '').toLowerCase();
+    if (url.protocol === 'https:' && !url.username && !url.password && url.href.length <= 2048 &&
+      hostname !== 'localhost' && !hostname.endsWith('.localhost') && !hostname.startsWith('[') && !/^[\d.]+$/.test(hostname)) return url.href;
   } catch {
     return undefined;
   }
@@ -121,13 +137,7 @@ export function validWidgetDate(value: string): boolean {
 function validFormat(format: string | undefined, value: string): boolean {
   if (format === 'http-url') return safeWidgetUrl(value) !== undefined;
   if (format === 'date-time') return validWidgetDate(value);
-  if (format === 'time-zone') {
-    try {
-      new Intl.DateTimeFormat('en', { timeZone: value });
-    } catch {
-      return false;
-    }
-  }
+  if (format === 'time-zone') return validTimeZone(value);
   return true;
 }
 

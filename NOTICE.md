@@ -6,10 +6,11 @@ Direct third-party dependencies are identified in the dependency inventory. Thei
 
 Before distribution, verify the exact-version dependency inventory and license texts for the artifact, including transitive runtime and native dependencies. Separately licensed assets retain their applicable terms.
 
+Card dialogs use the platform HTML dialog. The dependency tree no longer includes the old dialog library or its transitive scroll-bar package. Historical dependency records retain their original status.
+
 | Dependency | Declared terms |
 | --- | --- |
 | React, React DOM, React Grid Layout | MIT |
-| Radix Dialog | MIT |
 | ECharts | Apache-2.0 |
 | Lucide React | ISC |
 | Tauri API and CLI | Apache-2.0 OR MIT |

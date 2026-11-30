@@ -15,3 +15,11 @@ An observation identifies its source, data quality, and optional source and rece
 ## Verification
 
 Unit and contract tests exercise import, collision resolution, per-profile independence, settings, chart summaries and source failure handling. The Web playground and its visual fixtures require no external data. The Windows desktop package contains the same local UI. Package installation, platform verification and upstream acceptance have separate evidence.
+# Widget settings and host limits
+
+Use `parseDashboard(input, policy)` from `@dashboard-collections/framework/document` for both imported documents and persistence. Pass the same policy to `DashboardSurface` so the editor enforces the host's card limit before adding or duplicating a widget. The standalone limit is 100 cards. Hosts can choose a smaller limit, stricter identity rules, and bounded, nonoverlapping saved placement.
+
+Known widget types persist only their documented settings. Multiline Markdown is bounded to 8,192 characters. Links persist `href`; a v1 `url` field migrates when it has an admissible HTTPS destination and no conflicting `href`. User info, IP literals, localhost, query strings and fragments are refused. A widget destination opens through the client and is never an upstream data source. Unknown or unsupported fields in a known widget are refused with the document intact.
+# Portable templates
+
+Use a version 1 `DashboardTemplate` for declarative layout and widget capability slots. Instantiate the template with a new dashboard identity and explicit bindings that satisfy each mapped slot. Template documents carry no live source IDs and begin at revision zero. Appearance settings and display profiles use their own contracts.

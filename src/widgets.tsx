@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, memo } from 'react';
 import type { ReactNode } from 'react';
 import type {
   EventsModel, GoalModel, Locale, Observation, ReadModel, StatusModel, StatusValue,
@@ -9,7 +9,11 @@ import {
 } from './widget-catalog.js';
 import type { WidgetSettings } from './widget-catalog.js';
 import { renderChart } from './widget-charts.js';
-import { copy, dateLabel, isFiniteValue, numberLabel, rowLimit, settingText, statusCopy, timezone } from './widget-format.js';
+import { copy, dateLabel, isFiniteValue, numberLabel, rowLimit, settingText, statusCopy, timezone, widgetMessages, widgetStatus } from './widget-format.js';
+import { useLocaleMessages } from './i18n-react.js';
+import { useWidgetClock } from './widget-clock.js';
+import type { ResolvedTheme } from './theme.js';
+import { useDashboardTheme } from './theme-react.js';
 
 export { getWidgetDefinition, validateWidgetSettings, widgetRegistry } from './widget-catalog.js';
 export type { WidgetCategory, WidgetDefinition, WidgetSettings, WidgetSettingsSchema } from './widget-catalog.js';
@@ -18,6 +22,7 @@ export interface WidgetViewProps {
   instance: WidgetInstance;
   observation?: Observation;
   locale: Locale;
+  timeZone?: string;
   variant: WidgetVariant;
   /** Override the clock for deterministic previews. */
   now?: number;
@@ -35,23 +40,19 @@ function SummaryField({ label, children }: { label: string; children: ReactNode 
 }
 
 function StateBadge({ value, locale }: { value: StatusValue; locale: Locale }) {
-  return <span className="dc-widget-badge" data-state={value}>{statusCopy[locale][value]}</span>;
+  return <span className="dc-widget-badge" data-state={value}>{statusCopy(locale)[value]}</span>;
 }
 
 function Countdown({ target, locale, now, settings }: { target: string; locale: Locale; now?: number; settings: WidgetSettings }) {
-  const [clock, setClock] = useState(() => Date.now());
-  useEffect(() => {
-    if (now !== undefined) return;
-    const interval = setInterval(() => setClock(Date.now()), 1000);
-    return () => clearInterval(interval);
-  }, [now]);
+  const clock = useWidgetClock(now);
   const targetMs = Date.parse(target);
-  const remaining = Math.max(0, Math.ceil((targetMs - (now ?? clock)) / 1000));
-  const labels = locale === 'zh-CN' ? ['天', '时', '分', '秒'] : ['d', 'h', 'm', 's'];
+  const remaining = Math.max(0, Math.ceil((targetMs - clock) / 1000));
+  const labels = locale === 'zh-CN' ? ['天', '时', '分', '秒'] : locale === 'zh-TW' ? ['天', '時', '分', '秒']
+    : locale === 'ja-JP' ? ['日', '時間', '分', '秒'] : ['d', 'h', 'm', 's'];
   const units = [Math.floor(remaining / 86400), Math.floor(remaining / 3600) % 24, Math.floor(remaining / 60) % 60, remaining % 60];
   const shown = units.some(Boolean)
     ? units.map((unit, index) => unit > 0 || (index === 3 && remaining < 60) ? numberLabel(unit, locale) + labels[index] : '').filter(Boolean).slice(0, 2).join(' ')
-    : copy[locale].expired;
+    : copy(locale).expired;
   return <div className="dc-widget-tally">
     <strong className="dc-widget-number dc-widget-countdown">{shown}</strong>
     <time dateTime={target}>{dateLabel(target, locale, timezone(settings))}</time>
@@ -77,7 +78,7 @@ function Events({ model, locale, settings, variant, timeline }: Omit<DisplayProp
         {variant !== 'compact' && item.detail && <span className="dc-widget-detail">{item.detail}</span>}
       </li>)}
     </ol>
-    {items.length > rowLimit(settings, variant) && <small className="dc-widget-detail">{copy[locale].dataOmitted}</small>}
+    {items.length > rowLimit(settings, variant) && <small className="dc-widget-detail">{copy(locale).dataOmitted}</small>}
   </div>;
 }
 
@@ -87,7 +88,7 @@ function statusItems(model: StatusModel, { variant, locale }: DisplayProps, serv
   return <div>
     {!services && variant !== 'compact' && <div className="dc-widget-host-summary">
       <strong>{numberLabel(healthy, locale)} / {numberLabel(model.items.length, locale)}</strong>
-      <span>{statusCopy[locale].healthy}</span>
+      <span>{statusCopy(locale).healthy}</span>
     </div>}
     <ul className={'dc-widget-list ' + (services ? 'dc-widget-service-list' : 'dc-widget-host-list')}>
       {items.map(item => <li key={item.id}>
@@ -104,7 +105,7 @@ function statusItems(model: StatusModel, { variant, locale }: DisplayProps, serv
 function TableContents({ model, locale, settings, variant, list }: DisplayProps & { model: TableModel; list: boolean }) {
   const limit = rowLimit(settings, variant);
   const columns = variant === 'compact' ? model.columns.slice(0, 2) : model.columns;
-  const text = copy[locale];
+  const text = copy(locale);
   const format = (value: unknown) => value === null || value === undefined ? text.unknown : typeof value === 'number'
     ? numberLabel(value, locale)
     : typeof value === 'boolean' ? (locale === 'zh-CN' ? (value ? '是' : '否') : (value ? 'Yes' : 'No'))
@@ -174,7 +175,7 @@ function quotaWindow(window: Extract<ReadModel, { kind: 'quota' }>['windows'][nu
   const valid = isFiniteValue(used) && isFiniteValue(limit) && limit > 0 && used >= 0;
   const percent = valid ? (used / limit) * 100 : null;
   const remaining = valid ? Math.max(limit - used, 0) : null;
-  const text = copy[locale];
+  const text = copy(locale);
   return <section className="dc-widget-quota" key={window.id}>
     <div className="dc-widget-list-main">
       <strong>{window.label}</strong>
@@ -193,7 +194,7 @@ function quotaWindow(window: Extract<ReadModel, { kind: 'quota' }>['windows'][nu
 }
 
 function renderGoals(model: GoalModel, { variant, locale, settings }: DisplayProps) {
-  const text = copy[locale];
+  const text = copy(locale);
   const validProgress = (value: unknown): value is number => isFiniteValue(value) && value >= 0 && value <= 100;
   return <ul className="dc-widget-list dc-widget-goals">
     {model.items.slice(0, variant === 'compact' ? 2 : variant === 'expanded' ? 15 : 5).map(item => <li key={item.id}>
@@ -248,7 +249,7 @@ export function layoutWorkflow(model: WorkflowModel): WorkflowGraph | undefined 
 
 function workflow(model: WorkflowModel, { locale, variant }: DisplayProps) {
   const graph = layoutWorkflow(model);
-  const text = copy[locale];
+  const text = copy(locale);
   if (!graph) return <div className="dc-widget-state" data-state="invalid">{text.invalidGraph}</div>;
   const nodeW = 102;
   const nodeH = 29;
@@ -311,7 +312,7 @@ function delta(model: ReadModel, { locale, settings }: DisplayProps): ReactNode 
   if (!isFiniteValue(current) || !isFiniteValue(previous)) return null;
   const difference = current - previous;
   if (!isFiniteValue(difference)) return null;
-  const text = copy[locale];
+  const text = copy(locale);
   const direction = difference > 0 ? text.signUp : difference < 0 ? text.signDown : text.signEqual;
   return <div className="dc-widget-tally">
     <strong className="dc-widget-number dc-widget-delta">{numberLabel(difference, locale, settings, { unit, signed: true })}</strong>
@@ -335,7 +336,7 @@ function localContent(type: string, settings: WidgetSettings, { locale, variant,
   return null;
 }
 
-function renderBody(type: string, model: ReadModel, props: DisplayProps): ReactNode {
+function renderBody(type: string, model: ReadModel, props: DisplayProps, theme: ResolvedTheme): ReactNode {
   const { locale, variant, now, settings } = props;
   switch (type) {
     case 'metric':
@@ -380,24 +381,28 @@ function renderBody(type: string, model: ReadModel, props: DisplayProps): ReactN
     }
     case 'goal-progress': return model.kind === 'goal' && model.items.length ? renderGoals(model, props) : null;
     case 'workflow-dag': return model.kind === 'workflow' && model.nodes.length ? workflow(model, props) : null;
-    default: return renderChart(type, { model, settings, locale, variant });
+    default: return renderChart(type, { model, settings, locale, variant, theme });
   }
 }
 
-type ViewState = keyof Pick<typeof copy.en, 'noData' | 'unavailable' | 'loading' | 'unsupported' | 'invalid'>;
+type ViewState = keyof Pick<ReturnType<typeof copy>, 'noData' | 'unavailable' | 'loading' | 'unsupported' | 'invalid'>;
 function widgetState(state: ViewState, locale: Locale) {
-  const text = copy[locale];
+  const text = copy(locale);
   return <div className="dc-widget-state" data-state={state} role="status">
     <strong>{text[state]}</strong>
     {state === 'invalid' && <small>{text.settingsError}</small>}
   </div>;
 }
 
-export function WidgetView(props: WidgetViewProps) {
+export const WidgetView = memo(function WidgetView(props: WidgetViewProps) {
+  const theme = useDashboardTheme();
+  useLocaleMessages(widgetMessages, props.locale);
+  useLocaleMessages(widgetStatus, props.locale);
   const { instance, observation, locale, variant } = props;
   const definition = getWidgetDefinition(instance.type);
   const valid = validateWidgetSettings(instance.type, instance.settings);
-  const text = copy[locale];
+  const settings = valid.ok ? { ...(props.timeZone ? { timeZone: props.timeZone } : {}), ...valid.value } : {};
+  const text = copy(locale);
   const quality = observation?.quality;
   const timestamp = observation?.observedAt;
   let inner: ReactNode;
@@ -405,7 +410,7 @@ export function WidgetView(props: WidgetViewProps) {
   if (!definition) inner = widgetState('unsupported', locale);
   else if (!valid.ok) inner = widgetState('invalid', locale);
   else {
-    const local = localContent(definition.type, valid.value, props);
+    const local = localContent(definition.type, settings, props);
     if (local) {
       inner = local;
       isDisplay = true;
@@ -414,13 +419,12 @@ export function WidgetView(props: WidgetViewProps) {
     else if (!observation.model) inner = widgetState('noData', locale);
     else if (!definition.models.includes(observation.model.kind)) inner = widgetState('unsupported', locale);
     else {
-      const body = renderBody(definition.type, observation.model, { ...props, settings: valid.value });
+      const body = renderBody(definition.type, observation.model, { ...props, settings }, theme);
       isDisplay = body !== null;
       inner = body ?? widgetState('noData', locale);
     }
   }
   const isLocal = !instance.sourceRef && definition?.capabilities.includes('local-content') && isDisplay;
-  const settings = valid.ok ? valid.value : {};
   const zone = timezone(settings, observation?.model?.kind === 'series' || observation?.model?.kind === 'events' ? observation.model.timeZone : undefined);
   return <div className="dc-widget-view" data-variant={variant} data-widget={definition?.type ?? 'unsupported'} data-quality={quality}>
     {quality && (quality === 'stale' || quality === 'estimated' || (quality === 'measured' && isDisplay)) && !isLocal && <div className="dc-widget-quality" data-quality={quality}>
@@ -429,4 +433,4 @@ export function WidgetView(props: WidgetViewProps) {
     </div>}
     <Fragment>{inner}</Fragment>
   </div>;
-}
+});

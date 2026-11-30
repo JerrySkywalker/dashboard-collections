@@ -2,7 +2,7 @@
 
 [简体中文](README.zh-CN.md)
 
-Dashboard Collections is a composable dashboard framework and widget library for React on the Web and in Tauri. Cards have an independent identity, settings and layout for each form factor. The playground uses a synthetic dataset and provides an editor, a widget gallery, three dashboard templates, multilingual labels and local JSON import and export.
+Dashboard Collections is a composable dashboard framework and widget library for React on the Web and in Tauri. Cards have an independent identity, settings and layout for each form factor. The playground provides a card editor, Theme Studio, six color schemes, multilingual labels and local JSON import and export with synthetic data.
 
 ## Development candidate
 
@@ -32,5 +32,7 @@ const initial = createDashboard('overview', 'Overview', [
 ```
 
 Pass a `DashboardDocument`, an `onChange` handler, and normalized `dataBySource` to `DashboardSurface`. Observations carry a source identifier, a quality state and an optional timestamped read model. Embedders can subscribe to visible source references. Persistence uses revision checks and validates imported documents. See [contracts and integration](docs/contracts.md).
+
+Share a document policy between the editor and persistence layer through the `./document` entry point. See [theme packs and presets](docs/theme-packs.md) and [locale packs](docs/locales.md).
 
 Dashboard Collections first-party source is available under the [MIT License](LICENSE). Dependencies and separately licensed assets retain their own terms. Package publication requires separate approval. See [third-party notices](NOTICE.md).

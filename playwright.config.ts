@@ -17,5 +17,8 @@ export default defineConfig({
     viewport: { width: 1440, height: 900 },
     trace: 'retain-on-failure',
   },
-  webServer: { command: 'pnpm run dev', url: 'http://127.0.0.1:4174/', reuseExistingServer: false },
+  webServer: process.env.DASHBOARD_E2E_EXTERNAL === '1' ? undefined : {
+    command: 'node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 4174 --strictPort', url: 'http://127.0.0.1:4174/',
+    reuseExistingServer: false,
+  },
 })

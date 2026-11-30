@@ -1,7 +1,8 @@
 import type { Locale, StatusValue, WidgetVariant } from './contracts.js';
 import type { WidgetSettings } from './widget-catalog.js';
+import { dateFormatter, localeBundle, numberFormatter, validTimeZone } from './i18n.js';
 
-export const copy = {
+const baseMessages = {
   en: {
     noData: 'No data yet', loading: 'Loading', unavailable: 'Unavailable', unsupported: 'Unsupported', measured: 'Measured',
     estimated: 'Estimated', stale: 'Stale', invalid: 'Invalid widget settings', unknown: 'Unknown', details: 'Details',
@@ -22,10 +23,21 @@ export const copy = {
   },
 } as const;
 
-export const statusCopy: Record<Locale, Record<StatusValue, string>> = {
+const baseStatus: Record<'en' | 'zh-CN', Record<StatusValue, string>> = {
   en: { healthy: 'Healthy', degraded: 'Degraded', offline: 'Offline', unknown: 'Unknown', pending: 'Pending' },
   'zh-CN': { healthy: '正常', degraded: '降级', offline: '离线', unknown: '未知', pending: '待处理' },
 };
+
+export const widgetMessages = localeBundle('dc.widgets', baseMessages.en, { 'zh-CN': baseMessages['zh-CN'] }, {
+  'zh-TW': () => import('./locales/zh-TW.js').then(module => module.widgets),
+  'ja-JP': () => import('./locales/ja-JP.js').then(module => module.widgets),
+});
+export const widgetStatus = localeBundle('dc.status', baseStatus.en, { 'zh-CN': baseStatus['zh-CN'] }, {
+  'zh-TW': () => import('./locales/zh-TW.js').then(module => module.status),
+  'ja-JP': () => import('./locales/ja-JP.js').then(module => module.status),
+});
+export const copy = widgetMessages.messages;
+export const statusCopy = widgetStatus.messages;
 
 export function isFiniteValue(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
@@ -53,17 +65,17 @@ export function numberLabel(
   settings: WidgetSettings = {},
   options: { unit?: string; signed?: boolean } = {},
 ): string {
-  if (!isFiniteValue(value)) return copy[locale].unknown;
+  if (!isFiniteValue(value)) return copy(locale).unknown;
   const digits = typeof settings.precision === 'number' ? settings.precision : 2;
   const unit = effectiveUnit(settings, options.unit);
   if (unit === '%') {
-    return new Intl.NumberFormat(locale, {
+    return numberFormatter(locale, {
       style: 'percent',
       signDisplay: options.signed ? 'exceptZero' : 'auto',
       maximumFractionDigits: digits,
     }).format(value / 100);
   }
-  const formatted = new Intl.NumberFormat(locale, {
+  const formatted = numberFormatter(locale, {
     signDisplay: options.signed ? 'exceptZero' : 'auto',
     maximumFractionDigits: digits,
   }).format(value);
@@ -72,18 +84,13 @@ export function numberLabel(
 
 export function timezone(settings: WidgetSettings, sourceZone?: string): string {
   const timeZone = settingText(settings, 'timeZone') ?? sourceZone ?? 'UTC';
-  try {
-    new Intl.DateTimeFormat('en', { timeZone });
-    return timeZone;
-  } catch {
-    return 'UTC';
-  }
+  return validTimeZone(timeZone) ? timeZone : 'UTC';
 }
 
 export function dateLabel(value: string, locale: Locale, timeZone: string, dateOnly = false): string {
-  if (!Number.isFinite(Date.parse(value))) return copy[locale].unknown;
+  if (!Number.isFinite(Date.parse(value))) return copy(locale).unknown;
   const base = { timeZone, year: 'numeric', month: 'short', day: 'numeric' } as const;
-  return new Intl.DateTimeFormat(locale, dateOnly ? base : {
+  return dateFormatter(locale, dateOnly ? base : {
     ...base,
     hour: '2-digit',
     minute: '2-digit',
@@ -96,8 +103,4 @@ export function dateKey(value: string, formatter: Intl.DateTimeFormat): string |
   const parts = formatter.formatToParts(new Date(value));
   const get = (type: Intl.DateTimeFormatPartTypes) => parts.find(part => part.type === type)?.value;
   return [get('year'), get('month'), get('day')].join('-');
-}
-
-export function chartPalette(): readonly string[] {
-  return ['#8c9eff', '#52c7a5', '#e9c46a', '#7cc8ef', '#ef777e', '#b7a0ef'];
 }
