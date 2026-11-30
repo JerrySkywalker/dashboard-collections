@@ -7,9 +7,9 @@ mod messages;
 mod window_state;
 
 use tauri::{
-    AppHandle, Emitter, Manager, State, WindowEvent,
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    AppHandle, Emitter, Manager, State, WindowEvent,
 };
 
 struct TrayItems {
@@ -54,7 +54,7 @@ fn show_main(app: &AppHandle) {
         let _ = window.show();
         let _ = window.unminimize();
         geometry::fit_minimum(&window, 360, 400);
-        geometry::constrain(&window);
+        geometry::constrain_after_event(&window);
         let _ = window.emit("dashboard-window-activity", true);
         let _ = window.set_focus();
     }
@@ -74,14 +74,17 @@ fn main() {
             if let Some(main) = app.get_webview_window("main") {
                 window_state::restore(&main);
                 geometry::fit_minimum(&main, 360, 400);
-                geometry::constrain(&main);
+                geometry::constrain_after_event(&main);
                 let observed = main.clone();
                 main.on_window_event(move |event| match event {
                     WindowEvent::ScaleFactorChanged { .. } => {
                         geometry::fit_minimum(&observed, 360, 400);
-                        geometry::constrain(&observed);
+                        geometry::constrain_after_event(&observed);
                     }
                     WindowEvent::Resized(_) | WindowEvent::Focused(_) => {
+                        if matches!(event, WindowEvent::Resized(_)) {
+                            geometry::constrain_after_event(&observed);
+                        }
                         let foreground = observed.is_visible().unwrap_or(false)
                             && !observed.is_minimized().unwrap_or(true);
                         let _ = observed.emit("dashboard-window-activity", foreground);
