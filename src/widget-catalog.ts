@@ -1,6 +1,9 @@
 import type { Locale, ReadModel, WidgetVariant } from './contracts.js';
+import { localeBundle, validTimeZone } from './i18n.js';
+import { catalogLabels } from './locales/catalog.js';
 
-type Copy = Record<Locale, string>;
+type FoundationLocale = 'en' | 'zh-CN';
+type Copy = Record<FoundationLocale, string>;
 type SettingValue = boolean | number | string;
 export type WidgetSettings = Record<string, SettingValue>;
 export type WidgetCategory = 'metrics' | 'operations' | 'records' | 'charts';
@@ -75,7 +78,7 @@ const definitions = [
   define('list', 'records', ['List', '列表'], ['Compact list of recent records.', '显示近期记录的简明列表。'], ['events', 'table'], { ...listing, ...time }, { w: 2, h: 2 }),
   define('table', 'records', ['Table', '表格'], ['Structured records with a row limit.', '显示结构化记录，可设置行数上限。'], ['table'], listing, { w: 2, h: 2 }),
   define('markdown', 'records', ['Markdown', 'Markdown 文本'], ['Notes with safe heading, list, code and link formatting.', '支持安全标题、列表、代码和链接格式的笔记。'], ['markdown'], { text: { type: 'string', maxLength: 8192 } }, { w: 2, h: 2 }, ['data', 'local-content']),
-  define('link', 'records', ['Links', '链接'], ['Operator-selected destinations.', '由用户选择的跳转目标。'], ['links'], { ...listing, url: { type: 'string', maxLength: 2048, format: 'http-url' }, label: { type: 'string', maxLength: 100 } }, { w: 2, h: 1 }, ['data', 'local-content', 'navigation']),
+  define('link', 'records', ['Links', '链接'], ['Operator-selected destinations.', '由用户选择的跳转目标。'], ['links'], { ...listing, href: { type: 'string', maxLength: 2048, format: 'http-url' }, label: { type: 'string', maxLength: 100 } }, { w: 2, h: 1 }, ['data', 'local-content', 'navigation']),
   define('line', 'charts', ['Line', '折线图'], ['A time series that preserves missing observations.', '保留缺失观测点的时间序列。'], ['series'], { ...numeric, ...time, ...legend }, { w: 2, h: 2 }),
   define('area', 'charts', ['Area', '面积图'], ['Time series with filled area and gaps.', '填充面积并保留缺失区间的时间序列。'], ['series'], { ...numeric, ...time, ...legend }, { w: 2, h: 2 }),
   define('stacked-bar', 'charts', ['Stacked bar', '堆叠柱状图'], ['Rows of comparable values grouped by category.', '按类别分组的有限可比较值。'], ['series', 'table'], { ...numeric, ...legend, ...listing }, { w: 2, h: 2 }),
@@ -90,16 +93,29 @@ const definitions = [
 export const widgetRegistry: Readonly<Record<string, WidgetDefinition>> =
   Object.freeze(Object.fromEntries(definitions.map(definition => [definition.type, definition])));
 
+function catalog(locale: FoundationLocale) {
+  return catalogLabels(Object.fromEntries(definitions.map(item => [item.type, [item.title[locale], item.description[locale]]])));
+}
+export const catalogMessages = localeBundle('dc.catalog', catalog('en'), { 'zh-CN': catalog('zh-CN') }, {
+  'zh-TW': () => import('./locales/zh-TW.js').then(module => module.catalog),
+  'ja-JP': () => import('./locales/ja-JP.js').then(module => module.catalog),
+});
+export function getWidgetText(item: WidgetDefinition, locale: Locale, field: 'title' | 'description'): string {
+  return catalogMessages.messages(locale)[item.type + '.' + field] ?? item[field].en;
+}
+
 export function getWidgetDefinition(type: string): WidgetDefinition | undefined {
   const canonical = type === 'multi-window-quota' ? 'multi-window' : type;
   return Object.hasOwn(widgetRegistry, canonical) ? widgetRegistry[canonical] : undefined;
 }
 
 export function safeWidgetUrl(value: string): string | undefined {
-  if (!/^https?:\/\//i.test(value) || /[\s\u0000-\u001f\u007f]/.test(value)) return undefined;
+  if (value.length > 2048 || !/^https:\/\/[^/]/i.test(value) || /[\s\u0000-\u001f\u007f\\?#]/.test(value)) return undefined;
   try {
     const url = new URL(value);
-    if (['http:', 'https:'].includes(url.protocol) && !url.username && !url.password) return url.href;
+    const hostname = url.hostname.replace(/\.$/, '').toLowerCase();
+    if (url.protocol === 'https:' && !url.username && !url.password && url.href.length <= 2048 &&
+      hostname !== 'localhost' && !hostname.endsWith('.localhost') && !hostname.startsWith('[') && !/^[\d.]+$/.test(hostname)) return url.href;
   } catch {
     return undefined;
   }
@@ -121,33 +137,39 @@ export function validWidgetDate(value: string): boolean {
 function validFormat(format: string | undefined, value: string): boolean {
   if (format === 'http-url') return safeWidgetUrl(value) !== undefined;
   if (format === 'date-time') return validWidgetDate(value);
-  if (format === 'time-zone') {
-    try {
-      new Intl.DateTimeFormat('en', { timeZone: value });
-    } catch {
-      return false;
-    }
-  }
+  if (format === 'time-zone') return validTimeZone(value);
   return true;
 }
 
 type SettingsResult = { ok: true; value: WidgetSettings; errors: [] } | { ok: false; errors: string[] };
+
+const credentialValue = /-----BEGIN |(?:gh[psor]_|github_pat_|sk-)[A-Za-z0-9_-]{12,}/;
+export function safeSettingText(value: string, multiline = false): boolean {
+  return !credentialValue.test(value) && !(multiline
+    ? /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/
+    : /[\u0000-\u001f\u007f]/).test(value);
+}
 
 export function validateWidgetSettings(type: string, input: unknown): SettingsResult {
   const definition = getWidgetDefinition(type);
   if (!definition) return { ok: false, errors: ['widget-type'] };
   if (input === undefined) return { ok: true, value: {}, errors: [] };
   if (input === null || typeof input !== 'object' || Array.isArray(input)) return { ok: false, errors: ['settings-object'] };
+  const prototype = Object.getPrototypeOf(input);
+  if (prototype !== null && prototype !== Object.prototype) return { ok: false, errors: ['settings-object'] };
+  if (type === 'link' && Object.hasOwn(input, 'url') && Object.hasOwn(input, 'href')) return { ok: false, errors: ['href'] };
   const errors: string[] = [];
   const values: [string, SettingValue][] = [];
-  for (const [key, value] of Object.entries(input)) {
+  for (const [rawKey, value] of Object.entries(input)) {
+    const key = type === 'link' && rawKey === 'url' ? 'href' : rawKey;
     const field = Object.hasOwn(definition.settingsSchema.properties, key) ? definition.settingsSchema.properties[key] : undefined;
     if (!field) {
       errors.push(key);
     } else if (field.type === 'integer' && typeof value === 'number' && Number.isInteger(value)
       && value >= field.minimum && value <= field.maximum) {
       values.push([key, value]);
-    } else if (field.type === 'string' && typeof value === 'string' && value.length <= field.maxLength && validFormat(field.format, value)) {
+    } else if (field.type === 'string' && typeof value === 'string' && value.length <= field.maxLength &&
+      safeSettingText(value, type === 'markdown' && key === 'text') && validFormat(field.format, value)) {
       values.push([key, value]);
     } else if (field.type === 'boolean' && typeof value === 'boolean') {
       values.push([key, value]);

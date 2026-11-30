@@ -85,6 +85,11 @@ test('pointer drag and resize settle with a non-overlapping grid', async ({ page
 
   const initial = (await card.boundingBox())!
   const handle = card.locator('.react-resizable-handle-se')
+  await handle.scrollIntoViewIfNeeded()
+  expect(await handle.evaluate(element => {
+    const rect = element.getBoundingClientRect()
+    return document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) === element
+  }), 'resize handle receives pointer events').toBe(true)
   const size = (await handle.boundingBox())!
   await page.mouse.move(size.x + size.width / 2, size.y + size.height / 2)
   await page.mouse.down()

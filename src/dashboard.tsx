@@ -1,11 +1,16 @@
-import * as Dialog from '@radix-ui/react-dialog'
 import { Copy, Eye, Grip, LayoutGrid, Lock, Maximize2, Pencil, Plus, Redo2, Settings2, Trash2, Undo2, Unlock, X } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import ReactGridLayout, { noCompactor, useContainerWidth, type LayoutItem } from 'react-grid-layout'
 import { layoutProfiles, type DashboardDocument, type Density, type GridPlacement, type LayoutProfile, type Locale, type Observation, type Observations, type Theme, type WidgetInstance } from './contracts.js'
+import { instanceLimit, parseDashboard, type DashboardPolicy } from './core.js'
 import { createFixtureObservations } from './fixtures.js'
 import { layoutColumns, layoutEngine, profileFor, type WidgetBounds } from './layout.js'
 import { getWidgetDefinition, validateWidgetSettings, WidgetView, widgetRegistry } from './widgets.js'
+import { migrateAppearance, type AppearancePreset, type ThemePack } from './theme.js'
+import { ThemeContext, useResolvedTheme } from './theme-react.js'
+import { localeBundle, localeDetails } from './i18n.js'
+import { useLocaleMessages } from './i18n-react.js'
+import { catalogMessages, getWidgetText } from './widget-catalog.js'
 
 const words = {
   en: {
@@ -33,7 +38,11 @@ const words = {
     layout: '卡片网格', use: '添加', noneFound: '没有匹配的控件。', issues: '请检查控件设置。',
   },
 } as const
-type Words = typeof words[Locale]
+type Words = Readonly<Record<keyof typeof words.en, string>>
+const editorMessages = localeBundle('dc.editor', words.en, { 'zh-CN': words['zh-CN'] }, {
+  'zh-TW': () => import('./locales/zh-TW.js').then(module => module.editor),
+  'ja-JP': () => import('./locales/ja-JP.js').then(module => module.editor),
+})
 
 export interface DashboardSurfaceProps {
   dashboard: DashboardDocument
@@ -41,11 +50,15 @@ export interface DashboardSurfaceProps {
   dataBySource?: Observations
   locale?: Locale
   theme?: Theme
+  appearance?: AppearancePreset
+  themePacks?: readonly ThemePack[]
+  timeZone?: string
   density?: Density
   profile?: LayoutProfile
   availableSources?: Array<{ id: string; label: string }>
   initialEditing?: boolean
   showToolbar?: boolean
+  persistencePolicy?: DashboardPolicy
   onVisibleSourceRefsChange?: (sourceRefs: readonly string[]) => void
 }
 
@@ -63,22 +76,31 @@ function Control({ label, children, onClick, disabled }: { label: string; childr
   return <button type="button" className="dc-icon-button" aria-label={label} title={label} onClick={onClick} disabled={disabled}>{children}</button>
 }
 
-function CardDialog({ title, description, closeLabel, content, container, dismiss }: {
-  title: string; description?: string; closeLabel: string; content: ReactNode; container: HTMLDivElement | null; dismiss: () => void
+function CardDialog({ title, description, closeLabel, content, dismiss }: {
+  title: string; description?: string; closeLabel: string; content: ReactNode; dismiss: () => void
 }) {
-  return <Dialog.Root open onOpenChange={(open) => !open && dismiss()}>
-    <Dialog.Portal container={container}>
-      <Dialog.Overlay className="dc-dialog-overlay"/>
-      <Dialog.Content className="dc-dialog" {...(!description ? { 'aria-describedby': undefined } : {})}>
-        <div className="dc-dialog-heading">
-          <Dialog.Title>{title}</Dialog.Title>
-          <Dialog.Close className="dc-icon-button" aria-label={closeLabel}><X aria-hidden="true" size={17}/></Dialog.Close>
-        </div>
-        {description && <Dialog.Description>{description}</Dialog.Description>}
-        {content}
-      </Dialog.Content>
-    </Dialog.Portal>
-  </Dialog.Root>
+  const dialog = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
+  const descriptionId = useId()
+  useEffect(() => {
+    const element = dialog.current
+    if (!element) return
+    element.showModal()
+    return () => element.close()
+  }, [])
+  return <dialog className="dc-dialog" ref={dialog} aria-labelledby={titleId} aria-describedby={description ? descriptionId : undefined}
+    onCancel={event => { event.preventDefault(); dismiss() }} onClick={event => {
+      if (event.target !== event.currentTarget) return
+      const rect = event.currentTarget.getBoundingClientRect()
+      if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dismiss()
+    }}>
+    <div className="dc-dialog-heading">
+      <h2 id={titleId}>{title}</h2>
+      <button type="button" className="dc-icon-button" aria-label={closeLabel} onClick={dismiss}><X aria-hidden="true" size={17}/></button>
+    </div>
+    {description && <p id={descriptionId}>{description}</p>}
+    {content}
+  </dialog>
 }
 
 function previewObservation(type: string, locale: Locale): Observation {
@@ -105,7 +127,8 @@ function Gallery({ locale, labels, onAdd }: { locale: Locale; labels: Words; onA
   const [preview, setPreview] = useState<string>()
   const search = query.trim().toLocaleLowerCase(locale)
   const matches = Object.values(widgetRegistry).filter((item) => (category === 'all' || item.category === category)
-    && [item.type, item.title[locale], labels[item.category]].some((candidate) => candidate.toLocaleLowerCase(locale).includes(search)))
+    && [item.type, getWidgetText(item, locale, 'title'), getWidgetText(item, locale, 'description'), labels[item.category]]
+      .some((candidate) => candidate.toLocaleLowerCase(locale).includes(search)))
   return <>
     <div className="dc-gallery-filters">
       <input className="dc-input" autoFocus type="search" aria-label={labels.search} placeholder={labels.search} value={query} onChange={(event) => setQuery(event.target.value)}/>
@@ -115,7 +138,7 @@ function Gallery({ locale, labels, onAdd }: { locale: Locale; labels: Words; onA
     </div>
     <ul className="dc-gallery" data-testid="widget-gallery">
       {matches.map((item) => {
-        const name = item.title[locale]
+        const name = getWidgetText(item, locale, 'title')
         const active = preview === item.type
         return <li key={item.type}>
           <div className="dc-gallery-row">
@@ -156,7 +179,7 @@ function Settings({ widget, labels, sources, apply }: {
       {sources.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
     </select></label>
     <label>{labels.group}<input className="dc-input" maxLength={64} value={group} onChange={(event) => setGroup(event.target.value)}/></label>
-    <label>{labels.settings}<textarea className="dc-input" spellCheck={false} value={settings} rows={5} maxLength={8000} onChange={(event) => setSettings(event.target.value)}/></label>
+    <label>{labels.settings}<textarea className="dc-input" spellCheck={false} value={settings} rows={5} maxLength={56_000} onChange={(event) => setSettings(event.target.value)}/></label>
     {issue && <p className="dc-error" role="alert">{issue}</p>}
     <button className="dc-button dc-primary" type="submit">{labels.save}</button>
   </form>
@@ -189,23 +212,30 @@ function widgetVariant(placement: GridPlacement, profile: LayoutProfile) {
 }
 
 export function DashboardSurface({
-  dashboard, onChange, dataBySource = defaultObservations, locale = 'en', theme = 'graphite', density = 'comfortable',
-  profile, availableSources = defaultSources, initialEditing = false, showToolbar = true, onVisibleSourceRefsChange,
+  dashboard, onChange, dataBySource = defaultObservations, locale = 'en', theme = 'graphite', density: legacyDensity = 'comfortable',
+  appearance, themePacks, timeZone,
+  profile, availableSources = defaultSources, initialEditing = false, showToolbar = true, persistencePolicy, onVisibleSourceRefsChange,
 }: DashboardSurfaceProps) {
-  const labels = words[locale]
-  const [editing, setEditing] = useState(initialEditing)
+  const { messages: labels } = useLocaleMessages(editorMessages, locale)
+  useLocaleMessages(catalogMessages, locale)
+  const preset = useMemo(() => appearance ?? migrateAppearance(theme, legacyDensity), [appearance, theme, legacyDensity])
+  const resolvedTheme = useResolvedTheme(preset, themePacks)
+  const density = resolvedTheme.density
+  const [editEnabled, setEditing] = useState(initialEditing)
+  const editing = showToolbar && editEnabled
   const [selected, setSelected] = useState<LayoutProfile | 'auto'>('auto')
   const [viewport, setViewport] = useState(() => ({ width: globalThis.window?.innerWidth ?? 1024, height: globalThis.window?.innerHeight ?? 768 }))
   const [dialog, setDialog] = useState<'gallery' | 'settings' | 'expand' | null>(null)
   const [widgetId, setWidgetId] = useState<string | null>(null)
+  const [invalidEdit, setInvalidEdit] = useState(false)
   const [past, setPast] = useState<DashboardDocument[]>([])
   const [future, setFuture] = useState<DashboardDocument[]>([])
-  const root = useRef<HTMLDivElement>(null)
   const grid = useRef<HTMLDivElement>(null)
   const returnFocus = useRef<HTMLElement | null>(null)
   const { width, containerRef, mounted } = useContainerWidth({ initialWidth: 1024 })
   const activeProfile = profile ?? (selected === 'auto' ? dashboard.defaultProfile ?? profileFor(width, viewport.height, viewport.width) : selected)
   const columns = layoutColumns(activeProfile)
+  const atCardLimit = dashboard.instances.length >= instanceLimit(persistencePolicy)
   const gridBounds = useCallback<WidgetBounds>((widget) => {
     const base = bounds(widget)
     return activeProfile === 'compact' && widget.type === 'quota'
@@ -224,6 +254,7 @@ export function DashboardSurface({
     setFuture([])
     setDialog(null)
     setWidgetId(null)
+    setInvalidEdit(false)
   }, [dashboard.id])
 
   const placements = useMemo(() => layoutEngine.resolve(dashboard, activeProfile, gridBounds), [dashboard, activeProfile, gridBounds])
@@ -258,11 +289,16 @@ export function DashboardSurface({
   }, [dashboard.instances, placements, mounted, onVisibleSourceRefsChange])
 
   const commit = useCallback((next: DashboardDocument) => {
-    if (next === dashboard) return
+    if (next === dashboard) return false
+    let candidate: DashboardDocument
+    try { candidate = parseDashboard(next, persistencePolicy) }
+    catch { setInvalidEdit(true); return false }
+    setInvalidEdit(false)
     setPast((history) => [...history.slice(-49), dashboard])
     setFuture([])
-    onChange(next)
-  }, [dashboard, onChange])
+    onChange(candidate)
+    return true
+  }, [dashboard, onChange, persistencePolicy])
 
   function undo() {
     const previous = past.at(-1)
@@ -281,15 +317,14 @@ export function DashboardSurface({
   }
 
   function add(type: string, duplicate?: WidgetInstance) {
-    if (dashboard.instances.length >= 100) return
+    if (atCardLimit) return
     const definition = getWidgetDefinition(type)
     const instance = {
       ...duplicate, id: `widget-${globalThis.crypto.randomUUID()}`, type,
-      title: duplicate?.title ?? definition?.title[locale] ?? type,
+      title: duplicate?.title ?? (definition ? getWidgetText(definition, locale, 'title') : type),
       locked: false,
     }
-    commit({ ...dashboard, instances: [...dashboard.instances, instance] })
-    close()
+    if (commit({ ...dashboard, instances: [...dashboard.instances, instance] })) close()
   }
 
   function remove(id: string) {
@@ -299,7 +334,7 @@ export function DashboardSurface({
   }
 
   function change(widget: WidgetInstance) {
-    commit({ ...dashboard, instances: dashboard.instances.map((item) => item.id === widget.id ? widget : item) })
+    return commit({ ...dashboard, instances: dashboard.instances.map((item) => item.id === widget.id ? widget : item) })
   }
 
   function setVisibility(id: string, visible: boolean) {
@@ -338,8 +373,10 @@ export function DashboardSurface({
     if (after && editing) place(after.i, { x: after.x, y: after.y, w: after.w, h: after.h, visible: true })
   }
 
-  return <section ref={root} className="dc-surface" data-theme={theme} data-density={density} data-testid="dashboard-surface"
-    data-profile={activeProfile} data-editing={String(editing)} data-app-ready={String(mounted)} lang={locale} aria-label={dashboard.title}>
+  return <ThemeContext.Provider value={resolvedTheme}><section className="dc-surface" data-theme={theme} data-density={density}
+    data-appearance-mode={resolvedTheme.mode} data-motion={resolvedTheme.motion} style={resolvedTheme.css as CSSProperties} data-testid="dashboard-surface"
+    data-profile={activeProfile} data-editing={String(editing)} data-app-ready={String(mounted)} lang={locale}
+    dir={localeDetails[locale].direction} aria-label={dashboard.title}>
     {showToolbar && <div className="dc-toolbar">
       <label className="dc-profile-label"><LayoutGrid size={15} aria-hidden="true"/><span>{labels.profile}</span>
         <select aria-label={labels.profile} value={profile ?? selected} disabled={Boolean(profile)} onChange={(event) => setSelected(event.target.value as LayoutProfile | 'auto')}>
@@ -351,18 +388,19 @@ export function DashboardSurface({
         {editing && <>
           <Control label={labels.undo} disabled={!past.length} onClick={undo}><Undo2 aria-hidden="true" size={16}/></Control>
           <Control label={labels.redo} disabled={!future.length} onClick={redo}><Redo2 aria-hidden="true" size={16}/></Control>
-          <button type="button" className="dc-button dc-primary" aria-label={labels.add} disabled={dashboard.instances.length >= 100} onClick={() => open('gallery')}><Plus aria-hidden="true" size={16}/>{labels.add}</button>
+          <button type="button" className="dc-button dc-primary" aria-label={labels.add} disabled={atCardLimit} onClick={() => open('gallery')}><Plus aria-hidden="true" size={16}/>{labels.add}</button>
         </>}
         <button type="button" className="dc-button" aria-label={editing ? labels.observe : labels.edit} aria-pressed={editing}
           onClick={() => setEditing(!editing)}>{editing ? <Eye aria-hidden="true" size={16}/> : <Pencil aria-hidden="true" size={16}/>}
           {editing ? labels.observe : labels.edit}</button>
       </div>
     </div>}
+    {invalidEdit && <p role="alert" className="dc-empty">{labels.issues}</p>}
     {editing && hidden.length > 0 && <div className="dc-hidden" aria-label={labels.hidden}>
       <span>{labels.hidden}</span>
       {hidden.map((widget) => <button type="button" className="dc-button" key={widget.id} aria-label={`${labels.show}: ${widget.title}`} onClick={() => setVisibility(widget.id, true)}>{widget.title}</button>)}
     </div>}
-    <div ref={containerRef} className="dc-grid-measure" aria-label={labels.layout}>
+    <div ref={containerRef} className="dc-grid-measure" dir="ltr" aria-label={labels.layout}>
       <div ref={grid}>
         {mounted && <ReactGridLayout width={width} layout={layout} className="dc-grid"
           gridConfig={{ cols: columns, rowHeight: density === 'dense' ? 55 : density === 'compact' ? 57 : 63, margin: [10, 10], containerPadding: [0, 0] }}
@@ -372,7 +410,7 @@ export function DashboardSurface({
           {visible.map((widget) => {
             const observation = observationFor(widget)
             return <div key={widget.id} className="dc-card-cell" data-card-id={widget.id} data-widget-type={widget.type}>
-              <article className="dc-card" aria-label={widget.title} data-group={widget.group} data-source-ref={widget.sourceRef}
+              <article className="dc-card" dir={localeDetails[locale].direction} aria-label={widget.title} data-group={widget.group} data-source-ref={widget.sourceRef}
                 data-observation={observation?.quality ?? 'unavailable'}>
                 <header className={`dc-card-header${editing && !widget.locked ? ' dc-drag-handle' : ''}`}>
                   {editing && !widget.locked && <button type="button" className="dc-grip" onKeyDown={(event) => move(event, widget)} aria-label={labels.movement}><Grip aria-hidden="true" size={14}/></button>}
@@ -380,12 +418,12 @@ export function DashboardSurface({
                   <Control label={labels.expand} onClick={() => open('expand', widget.id)}><Maximize2 aria-hidden="true" size={13}/></Control>
                 </header>
                 <ScrollableCardContent title={widget.title}>
-                  <WidgetView instance={widget} observation={observation} locale={locale} variant={widgetVariant(placements[widget.id], activeProfile)}/>
+                  <WidgetView instance={widget} observation={observation} locale={locale} timeZone={timeZone} variant={widgetVariant(placements[widget.id], activeProfile)}/>
                 </ScrollableCardContent>
                 {editing && <footer className="dc-card-actions">
                   <Control label={labels.configure} onClick={() => open('settings', widget.id)}><Settings2 aria-hidden="true" size={15}/></Control>
                   <Control label={widget.locked ? labels.unlock : labels.lock} onClick={() => change({ ...widget, locked: !widget.locked })}>{widget.locked ? <Lock aria-hidden="true" size={15}/> : <Unlock aria-hidden="true" size={15}/>}</Control>
-                  <Control label={labels.duplicate} disabled={dashboard.instances.length >= 100} onClick={() => add(widget.type, widget)}><Copy aria-hidden="true" size={15}/></Control>
+                  <Control label={labels.duplicate} disabled={atCardLimit} onClick={() => add(widget.type, widget)}><Copy aria-hidden="true" size={15}/></Control>
                   <Control label={labels.hide} onClick={() => setVisibility(widget.id, false)}><Eye aria-hidden="true" size={15}/></Control>
                   <Control label={labels.remove} onClick={() => remove(widget.id)}><Trash2 aria-hidden="true" size={15}/></Control>
                 </footer>}
@@ -396,11 +434,11 @@ export function DashboardSurface({
         {mounted && !visible.length && <p className="dc-empty">{labels.noWidgets}</p>}
       </div>
     </div>
-    {dialog === 'gallery' && <CardDialog title={labels.gallery} description={labels.galleryHint} container={root.current} closeLabel={labels.close} dismiss={close}
+    {dialog === 'gallery' && <CardDialog title={labels.gallery} description={labels.galleryHint} closeLabel={labels.close} dismiss={close}
       content={<Gallery locale={locale} labels={labels} onAdd={add}/>}/>}
-    {dialog === 'settings' && activeWidget && <CardDialog title={labels.configure} description={labels.settingsHint} container={root.current} closeLabel={labels.close} dismiss={close}
-      content={<Settings widget={activeWidget} labels={labels} sources={availableSources} apply={(updated) => { change(updated); close() }}/>}/>}
-    {dialog === 'expand' && activeWidget && <CardDialog title={activeWidget.title} container={root.current} closeLabel={labels.close} dismiss={close}
-      content={<div className="dc-expanded"><WidgetView instance={activeWidget} observation={observationFor(activeWidget)} locale={locale} variant="expanded"/></div>}/>}
-  </section>
+    {dialog === 'settings' && activeWidget && <CardDialog title={labels.configure} description={labels.settingsHint} closeLabel={labels.close} dismiss={close}
+      content={<Settings widget={activeWidget} labels={labels} sources={availableSources} apply={(updated) => { if (change(updated)) close() }}/>}/>}
+    {dialog === 'expand' && activeWidget && <CardDialog title={activeWidget.title} closeLabel={labels.close} dismiss={close}
+      content={<div className="dc-expanded"><WidgetView instance={activeWidget} observation={observationFor(activeWidget)} locale={locale} timeZone={timeZone} variant="expanded"/></div>}/>}
+  </section></ThemeContext.Provider>
 }

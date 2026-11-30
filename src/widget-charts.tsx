@@ -1,20 +1,13 @@
-import { useEffect, useRef } from 'react';
+import { lazy, Suspense } from 'react';
 import type { ReactNode } from 'react';
-import { init, use } from 'echarts/core';
-import type { ComposeOption } from 'echarts/core';
-import { BarChart, TreemapChart } from 'echarts/charts';
-import type { BarSeriesOption, TreemapSeriesOption } from 'echarts/charts';
-import { GridComponent, TooltipComponent } from 'echarts/components';
-import type { GridComponentOption, TooltipComponentOption } from 'echarts/components';
-import { SVGRenderer } from 'echarts/renderers';
+import type { ChartOption } from './echarts-renderer.js';
 import type { Locale, ReadModel, SeriesModel, TableModel, WidgetVariant } from './contracts.js';
 import type { WidgetSettings } from './widget-catalog.js';
-import { chartPalette, copy, dateKey, dateLabel, effectiveUnit, isFiniteValue, numberLabel, rowLimit, timezone } from './widget-format.js';
+import { copy, dateKey, dateLabel, effectiveUnit, isFiniteValue, numberLabel, rowLimit, timezone } from './widget-format.js';
+import { contrastRatio, type ResolvedTheme } from './theme.js';
 
-use([BarChart, TreemapChart, GridComponent, TooltipComponent, SVGRenderer]);
-
-type ChartOption = ComposeOption<BarSeriesOption | TreemapSeriesOption | GridComponentOption | TooltipComponentOption>;
-type ChartProps = { model: ReadModel; settings: WidgetSettings; locale: Locale; variant: WidgetVariant };
+const EChartsRenderer = lazy(() => import('./echarts-renderer.js'));
+type ChartProps = { model: ReadModel; settings: WidgetSettings; locale: Locale; variant: WidgetVariant; theme: ResolvedTheme };
 type Point = { timestamp: number; at: string; value: number | null };
 type NumericSeries = { id: string; label: string; points: Point[] };
 type Category = { key: string; name: string; value: number };
@@ -77,10 +70,11 @@ function ChartData({ children, label }: { children: ReactNode; label: string }) 
   </details>;
 }
 
-function SeriesChart({ model, settings, locale, variant, style }: Omit<ChartProps, 'model'> & {
+function SeriesChart({ model, settings, locale, variant, style, theme }: Omit<ChartProps, 'model'> & {
   model: SeriesModel;
   style: 'line' | 'area' | 'sparkline';
 }) {
+  const { series: palette } = theme.chart;
   const series = normalizeSeries(model);
   const points = series.flatMap(item => item.points);
   const values = points.flatMap(point => point.value === null ? [] : [point.value]);
@@ -95,9 +89,8 @@ function SeriesChart({ model, settings, locale, variant, style }: Omit<ChartProp
   const y = (value: number) => (maxY - axisCoordinate(value, min, max) * (maxY - 5)).toFixed(2);
   const unit = effectiveUnit(settings, model.unit);
   const zone = timezone(settings, model.timeZone);
-  const palette = chartPalette();
   const latest = series[0]?.points.findLast(point => point.value !== null);
-  const text = copy[locale];
+  const text = copy(locale);
 
   return <figure className={'dc-widget-series dc-widget-series-' + style}>
     {style === 'sparkline' && latest && <strong className="dc-widget-number">{numberLabel(latest.value, locale, settings, { unit })}</strong>}
@@ -176,8 +169,8 @@ function categoriesOf(model: ReadModel, locale: Locale): Category[] {
     const quota = model.windows[0];
     if (!quota || !isFiniteValue(quota.used) || !isFiniteValue(quota.limit) || quota.used < 0 || quota.limit <= 0) return [];
     return [
-      { key: 'used', name: copy[locale].used, value: quota.used },
-      { key: 'remaining', name: copy[locale].remaining, value: Math.max(quota.limit - quota.used, 0) },
+      { key: 'used', name: copy(locale).used, value: quota.used },
+      { key: 'remaining', name: copy(locale).remaining, value: Math.max(quota.limit - quota.used, 0) },
     ];
   }
   return [];
@@ -195,11 +188,11 @@ function shareOf(item: Category, categories: Category[]): number {
   return (item.value / scale) / categories.reduce((sum, value) => sum + value.value / scale, 0) * 100;
 }
 
-function DonutChart({ model, settings, locale, variant }: ChartProps) {
+function DonutChart({ model, settings, locale, variant, theme }: ChartProps) {
+  const { series: palette } = theme.chart;
   const categories = categoriesOf(model, locale).filter(item => item.value >= 0).slice(0, rowLimit(settings, variant));
   if (!categories.some(item => item.value > 0)) return null;
   const unit = effectiveUnit(settings, modelUnit(model));
-  const palette = chartPalette();
   let offset = 0;
   return <figure className="dc-widget-donut">
     <svg viewBox="0 0 100 100" aria-hidden="true" className="dc-widget-donut-plot">
@@ -220,7 +213,7 @@ function DonutChart({ model, settings, locale, variant }: ChartProps) {
           <span>{item.name}</span>
           <strong>{numberLabel(item.value, locale, settings, { unit })}</strong>
         </li>)}
-      </ul> : <ChartData label={copy[locale].chart}><CategoryValues categories={categories} settings={settings} locale={locale} unit={unit} /></ChartData>}
+      </ul> : <ChartData label={copy(locale).chart}><CategoryValues categories={categories} settings={settings} locale={locale} unit={unit} /></ChartData>}
     </figcaption>
   </figure>;
 }
@@ -239,47 +232,31 @@ function ComplexChart({ option, accessible, locale }: {
   accessible: ReactNode;
   locale: Locale;
 }) {
-  const target = useRef<HTMLDivElement>(null);
-  const chartRef = useRef<ReturnType<typeof init> | null>(null);
-
-  useEffect(() => {
-    const element = target.current;
-    if (!element) return;
-    const chart = init(element, undefined, { renderer: 'svg' });
-    chartRef.current = chart;
-    const resize = () => chart.resize();
-    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(resize) : undefined;
-    if (observer) observer.observe(element);
-    else window.addEventListener('resize', resize);
-    return () => {
-      observer?.disconnect();
-      if (!observer) window.removeEventListener('resize', resize);
-      chart.dispose();
-      chartRef.current = null;
-    };
-  }, []);
-
-  useEffect(() => {
-    chartRef.current?.setOption(option, true);
-  }, [option]);
-
   return <figure className="dc-widget-complex-chart">
-    <div className="dc-widget-echarts" ref={target} aria-hidden="true" />
-    <ChartData label={copy[locale].chart}>{accessible}</ChartData>
+    <Suspense fallback={<div className="dc-widget-echarts" aria-hidden="true"/>}>
+      <EChartsRenderer option={option}/>
+    </Suspense>
+    <ChartData label={copy(locale).chart}>{accessible}</ChartData>
   </figure>;
 }
 
-function Treemap({ model, settings, locale, variant }: ChartProps) {
+function Treemap({ model, settings, locale, variant, theme }: ChartProps) {
+  const ink = theme.css['--dc-accent-ink']!;
+  const contrastInk = theme.mode === 'light' ? theme.css['--dc-text']! : theme.css['--dc-canvas']!;
   const categories = categoriesOf(model, locale).filter(item => item.value > 0).sort((a, b) => b.value - a.value).slice(0, rowLimit(settings, variant));
   if (!categories.length) return null;
   const unit = effectiveUnit(settings, modelUnit(model));
   const option: ChartOption = {
     animation: false,
     textStyle: { fontFamily: 'inherit' },
-    color: [...chartPalette()],
+    color: [...theme.chart.series],
     series: [{
       type: 'treemap',
-      data: categories.map(item => ({ name: item.name, value: item.value / categories[0]!.value })),
+      data: categories.map((item, index) => {
+        const color = theme.chart.series[index % theme.chart.series.length]!;
+        return { name: item.name, value: item.value / categories[0]!.value, itemStyle: { color },
+          label: { color: contrastRatio(color, ink) >= 4.5 ? ink : contrastInk } };
+      }),
       nodeClick: false,
       roam: false,
       breadcrumb: { show: false },
@@ -287,14 +264,15 @@ function Treemap({ model, settings, locale, variant }: ChartProps) {
       bottom: 0,
       left: 0,
       right: 0,
-      itemStyle: { borderColor: '#181a1f', borderWidth: 1, gapWidth: 2 },
-      label: { show: settings.showLegend !== false, color: '#101114', overflow: 'truncate', fontSize: variant === 'compact' ? 10 : 12 },
+      itemStyle: { borderColor: theme.chart.surface, borderWidth: 1, gapWidth: 2 },
+      label: { show: settings.showLegend !== false, overflow: 'truncate', fontSize: variant === 'compact' ? 10 : 12 },
     }],
   };
   return <ComplexChart option={option} accessible={<CategoryValues categories={categories} settings={settings} locale={locale} unit={unit} />} locale={locale} />;
 }
 
-function StackedBar({ model, settings, locale, variant }: ChartProps) {
+function StackedBar({ model, settings, locale, variant, theme }: ChartProps) {
+  const { series: palette, axis, grid, tooltip, text } = theme.chart;
   const zone = timezone(settings, model.kind === 'series' ? model.timeZone : undefined);
   const unit = effectiveUnit(settings, modelUnit(model));
   const limit = rowLimit(settings, variant);
@@ -305,17 +283,18 @@ function StackedBar({ model, settings, locale, variant }: ChartProps) {
     const byTime = new Map(item.points.map(point => [point.timestamp, point.value]));
     return { id: item.id, label: item.label, values: timestamps.map(timestamp => byTime.get(timestamp) ?? null) };
   });
-  if (categories.length) values.push({ id: 'values', label: copy[locale].value, values: categories.map(item => item.value) });
+  if (categories.length) values.push({ id: 'values', label: copy(locale).value, values: categories.map(item => item.value) });
   if (!values.some(item => item.values.some(isFiniteValue))) return null;
   const labels = categories.length ? categories.map(item => item.name)
     : timestamps.map(timestamp => dateLabel(new Date(timestamp).toISOString(), locale, zone, true));
-  const palette = chartPalette();
   const option: ChartOption = {
     animation: false,
     color: [...palette],
     grid: { left: 4, right: 8, top: 7, bottom: 4, containLabel: true },
-    xAxis: { type: 'category', data: labels, axisLabel: { show: variant !== 'compact', color: '#8a909c', fontSize: 11 } },
-    yAxis: { type: 'value', axisLabel: { color: '#8a909c', fontSize: 10 }, splitLine: { lineStyle: { color: 'rgba(120,128,145,.22)' } } },
+    tooltip: { trigger: 'axis', renderMode: 'richText', backgroundColor: tooltip, textStyle: { color: text }, borderColor: grid },
+    xAxis: { type: 'category', data: labels, axisLabel: { show: variant !== 'compact', color: axis, fontSize: 11 },
+      axisLine: { lineStyle: { color: grid } } },
+    yAxis: { type: 'value', axisLabel: { color: axis, fontSize: 10 }, splitLine: { lineStyle: { color: grid } } },
     series: values.map(item => ({ name: item.label, type: 'bar', stack: 'recorded', barMaxWidth: 24, data: item.values.map(value => value ?? '-') })),
   };
   return <div>
@@ -366,7 +345,7 @@ function CalendarHeatmap({ model, settings, locale, variant }: Omit<ChartProps, 
   if (!days.length) return null;
   const unit = effectiveUnit(settings, model.unit);
   const weekStart = new Date(days[0]!.at).getUTCDay();
-  const text = copy[locale];
+  const text = copy(locale);
   return <figure className="dc-widget-calendar">
     <div className="dc-widget-heat-grid" aria-hidden="true">
       {days.map((day, index) => <i key={day.key} data-intensity={day.intensity}

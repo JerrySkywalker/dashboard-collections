@@ -1,18 +1,28 @@
 import { Copy, Download, LayoutGrid, Monitor, Pencil, Pin, Plus, Trash2, Upload } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import React from 'react'
 import { cloneDashboard, createDashboard, createFixtureDashboard, createFixtureObservations, DashboardSurface, desktopRuntime, fixtureTemplates, layoutProfiles, parseDashboard,
-  type DashboardDocument, type Density, type DesktopRuntime, type FixtureTemplate, type LayoutProfile, type Locale, type Theme } from '../../src/index.js'
+  type DashboardDocument, type DesktopRuntime, type LayoutProfile, type Locale } from '../../src/index.js'
 import 'react-grid-layout/css/styles.css'
 import '../../src/styles.css'
 import '../../src/widgets.css'
 import './playground.css'
+import { localeBundle, localeDetails, supportedLocales, testLocales, type LocalePreference } from '../../src/i18n.js'
+import { useLocaleMessages, usePreferredLocale } from '../../src/i18n-react.js'
+import { appearanceFor, appearanceOverride, defaultAppearanceSettings, parseAppearanceSettings } from '../../src/preferences.js'
+import type { AppearanceOverride } from '../../src/theme.js'
+import { useResolvedTheme } from '../../src/theme-react.js'
+import type { StudioSelection } from '../../src/settings.js'
+
+const ThemeStudio = lazy(() => import('../../src/settings.js').then(module => ({ default: module.ThemeStudio })))
 
 const parameters = new URLSearchParams(location.search)
 const themes = ['graphite', 'light', 'amoled', 'system'] as const
 const densities = ['comfortable', 'compact', 'dense'] as const
 const storageKey = 'dashboard-collections.demo.v1'
+const appearanceKey = 'dashboard-collections.appearance.v2'
+const localeKey = 'dashboard-collections.locale.v2'
 const allowed = <T extends string,>(value: string | null, values: readonly T[]): T | undefined => values.find((item) => item === value)
 const labels = {
   en: { title: 'Dashboard Collections', fixture: 'Synthetic data', local: 'Local workspace', theme: 'Theme', density: 'Density', language: 'Language',
@@ -27,10 +37,12 @@ const labels = {
     writeFailed: '本地存储不可用。', native: '桌面会话', pin: '窗口置顶', unpin: '取消窗口置顶', nativeFailed: '无法更改桌面偏好。', none: '没有看板',
   },
 } as const
-const themeNames = { graphite: 'Graphite', light: 'Light', amoled: 'AMOLED', system: 'System' }
-const themeNamesZh = { graphite: '石墨', light: '浅色', amoled: '纯黑', system: '系统' }
-const densityNames = { comfortable: 'Comfortable', compact: 'Compact', dense: 'Dense' }
-const densityNamesZh = { comfortable: '舒适', compact: '紧凑', dense: '高密度' }
+const playgroundMessages = localeBundle('dc.playground', { ...labels.en, system: 'System', settings: 'Settings' }, {
+  'zh-CN': { ...labels['zh-CN'], system: '跟随系统', settings: '设置' },
+}, {
+  'zh-TW': () => import('../../src/locales/zh-TW.js').then(module => module.playground),
+  'ja-JP': () => import('../../src/locales/ja-JP.js').then(module => module.playground),
+})
 
 interface Deck { pages: DashboardDocument[]; selected: string }
 function fresh(locale: Locale): Deck {
@@ -52,24 +64,27 @@ function restore(locale: Locale): Deck {
   return fresh(locale)
 }
 
-function localizeDashboard(page: DashboardDocument, next: Locale): DashboardDocument {
-  if (!fixtureTemplates.includes(page.id as FixtureTemplate)) return page
-  const original = createFixtureDashboard(page.id as FixtureTemplate, next === 'en' ? 'zh-CN' : 'en')
-  const translation = createFixtureDashboard(page.id as FixtureTemplate, next)
-  return {
-    ...page, title: page.title === original.title ? translation.title : page.title,
-    instances: page.instances.map((widget) => {
-      const originalTitle = original.instances.find(({ id }) => id === widget.id)?.title
-      const translated = translation.instances.find(({ id }) => id === widget.id)?.title
-      return originalTitle === widget.title && translated ? { ...widget, title: translated } : widget
-    }),
-  }
-}
-
 function App() {
-  const [locale, setLocale] = useState<Locale>(allowed(parameters.get('lang'), ['en', 'zh-CN'] as const) ?? 'en')
-  const [theme, setTheme] = useState<Theme>(allowed(parameters.get('theme'), themes) ?? 'graphite')
-  const [density, setDensity] = useState<Density>(allowed(parameters.get('density'), densities) ?? 'comfortable')
+  const [language, setLanguage] = useState<LocalePreference | Locale>(() => {
+    try { return allowed(parameters.get('lang'), [...supportedLocales, ...testLocales]) ??
+      allowed(localStorage.getItem(localeKey), ['system', ...supportedLocales]) ?? 'en' }
+    catch { return 'en' }
+  })
+  const locale = usePreferredLocale(language)
+  const theme = allowed(parameters.get('theme'), themes) ?? 'graphite'
+  const density = allowed(parameters.get('density'), densities) ?? 'comfortable'
+  const [appearance, setAppearance] = useState(() => {
+    if (!parameters.has('theme') && !parameters.has('density')) {
+      try {
+        const stored = localStorage.getItem(appearanceKey)
+        if (stored) return parseAppearanceSettings(stored)
+      } catch { /* defaults remain available */ }
+    }
+    return defaultAppearanceSettings({ theme, density })
+  })
+  const [studio, setStudio] = useState(false)
+  const [preview, setPreview] = useState<StudioSelection>()
+  const [windowAppearance, setWindowAppearance] = useState<AppearanceOverride>()
   const [deck, setDeck] = useState(() => restore(locale))
   const [action, setAction] = useState<'new' | 'duplicate' | 'rename' | 'remove' | null>(null)
   const [title, setTitle] = useState('')
@@ -77,9 +92,12 @@ function App() {
   const [native, setNative] = useState<DesktopRuntime>()
   const [pinned, setPinned] = useState(false)
   const upload = useRef<HTMLInputElement>(null)
-  const text = labels[locale]
-  const isZh = locale === 'zh-CN'
+  const { messages: text } = useLocaleMessages(playgroundMessages, locale)
   const active = deck.pages.find(({ id }) => id === deck.selected) ?? deck.pages[0]
+  const prefer = useMemo(() => appearanceFor(appearance, active.id, windowAppearance, preview ? appearanceOverride(preview.preset) : undefined),
+    [appearance, active.id, windowAppearance, preview])
+  const packs = useMemo(() => preview?.pack ? [...appearance.packs, preview.pack] : appearance.packs, [appearance.packs, preview])
+  const resolved = useResolvedTheme(prefer, packs)
   const forcedProfile: LayoutProfile | undefined = allowed(parameters.get('profile'), layoutProfiles)
   const data = useMemo(() => {
     const candidate = createFixtureObservations(locale)
@@ -93,19 +111,40 @@ function App() {
 
   useEffect(() => {
     try { localStorage.setItem(storageKey, JSON.stringify(deck)) }
-    catch { setMessage(labels[locale].writeFailed) }
-  }, [deck, locale])
+    catch { setMessage(text.writeFailed) }
+  }, [deck, text.writeFailed])
 
   useEffect(() => {
     document.documentElement.lang = locale
+    document.documentElement.dir = localeDetails[locale].direction
     document.documentElement.dataset.theme = theme
   }, [locale, theme])
+
+  function changeAppearance(selection: StudioSelection, savePreset = false) {
+    const next = structuredClone(appearance)
+    const pack = selection.pack
+    if (pack && !next.packs.some(item => item.id === pack.id && item.version === pack.version)) next.packs.push(pack)
+    if (savePreset) next.presets.push(selection.preset)
+    else if (selection.scope === 'global') next.global = selection.preset
+    else if (selection.scope === 'dashboard') next.dashboards[active.id] = appearanceOverride(selection.preset)
+    const valid = parseAppearanceSettings(next)
+    localStorage.setItem(appearanceKey, JSON.stringify(valid))
+    setAppearance(valid)
+    if (!savePreset && selection.scope === 'window') setWindowAppearance(appearanceOverride(selection.preset))
+    setPreview(undefined)
+  }
 
   useEffect(() => {
     let live = true
     desktopRuntime().then((adapter) => { if (live) setNative(adapter) }).catch(() => undefined)
     return () => { live = false }
   }, [])
+
+  useEffect(() => {
+    if (native && locale !== 'en-XA' && locale !== 'ar-XB') {
+      void native.setLocale(locale).catch(() => setMessage(text.nativeFailed))
+    }
+  }, [native, locale, text.nativeFailed])
 
   function update(next: DashboardDocument) {
     setDeck((old) => ({ ...old, pages: old.pages.map((page) => page.id === next.id ? next : page) }))
@@ -152,20 +191,20 @@ function App() {
     selectAction(null)
   }
 
-  return <main className="dc-app" data-theme={theme} data-testid="playground" data-fixture="synthetic">
+  return <main className="dc-app" style={resolved.css as CSSProperties} data-theme={theme}
+    data-appearance-mode={resolved.mode} data-testid="playground" data-fixture="synthetic">
     <div className="dc-app-frame">
       <header className="dc-app-header">
         <div className="dc-app-brand"><div className="dc-app-mark"><LayoutGrid size={18} strokeWidth={2.3} aria-hidden="true"/></div><strong>{text.title}</strong></div>
         <div className="dc-app-control-group">
-          <label><span>{text.theme}</span><select aria-label={text.theme} value={theme} onChange={(event) => setTheme(event.target.value as Theme)}>
-            {themes.map((item) => <option key={item} value={item}>{(isZh ? themeNamesZh : themeNames)[item]}</option>)}</select></label>
-          <label><span>{text.density}</span><select aria-label={text.density} value={density} onChange={(event) => setDensity(event.target.value as Density)}>
-            {densities.map((item) => <option key={item} value={item}>{(isZh ? densityNamesZh : densityNames)[item]}</option>)}</select></label>
-          <label><span className="dc-visually-hidden">{text.language}</span><select aria-label={text.language} value={locale} onChange={(event) => {
-            const next = event.target.value as Locale
-            setLocale(next)
-            setDeck((old) => ({ ...old, pages: old.pages.map((page) => localizeDashboard(page, next)) }))
-          }}><option value="en">English</option><option value="zh-CN">简体中文</option></select></label>
+          <label><span className="dc-visually-hidden">{text.language}</span><select aria-label={text.language} value={language} onChange={(event) => {
+            const next = event.target.value as LocalePreference
+            setLanguage(next)
+            try { localStorage.setItem(localeKey, next) } catch { setMessage(text.writeFailed) }
+          }}><option value="system">{text.system}</option>{supportedLocales.map(item =>
+            <option value={item} key={item}>{localeDetails[item].name}</option>)}
+            {testLocales.map(item => language === item && <option value={item} key={item}>{localeDetails[item].name}</option>)}</select></label>
+          <button type="button" aria-expanded={studio} onClick={() => { setStudio(!studio); setPreview(undefined) }}>{text.settings}</button>
           {native && <button aria-label={pinned ? text.unpin : text.pin} title={pinned ? text.unpin : text.pin} aria-pressed={pinned}
             onClick={() => native.setAlwaysOnTop(!pinned).then(() => setPinned(!pinned)).catch(() => setMessage(text.nativeFailed))}><Pin size={15} aria-hidden="true"/></button>}
         </div>
@@ -198,7 +237,10 @@ function App() {
         <button type="submit">{text.apply}</button><button type="button" onClick={() => selectAction(null)}>{text.cancel}</button>
       </form>}
       {message && <p className="dc-playground-error" role="alert">{message}</p>}
-      <DashboardSurface dashboard={active} onChange={update} dataBySource={data} locale={locale} theme={theme} density={density}
+      {studio && <Suspense fallback={null}><ThemeStudio preset={appearanceFor(appearance, active.id, windowAppearance)} locale={locale}
+        packs={appearance.packs} presets={appearance.presets} onApply={changeAppearance}
+        onSavePreset={selection => changeAppearance(selection, true)} onPreview={setPreview}/></Suspense>}
+      <DashboardSurface dashboard={active} onChange={update} dataBySource={data} locale={locale} theme={theme} appearance={prefer} themePacks={packs}
         profile={forcedProfile} availableSources={sources}/>
       <footer className="dc-app-footer"><Monitor size={14} aria-hidden="true"/>{native ? text.native : text.local}</footer>
     </div>

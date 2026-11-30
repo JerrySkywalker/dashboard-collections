@@ -1,0 +1,15 @@
+export const messages = {
+  studio: 'テーマスタジオ', scheme: '配色', mode: 'モード', accent: 'カスタムアクセント', accentReset: '配色のアクセントを使う',
+  palette: 'チャートの配色', typography: 'フォント', density: '表示密度', motion: 'アニメーション', contrast: 'コントラスト',
+  scope: '適用範囲', global: 'すべてのダッシュボード', dashboard: '現在のダッシュボード', window: 'このウィンドウ',
+  system: 'システム設定', light: 'ライト', dark: 'ダーク', oled: 'OLED', editorial: 'セリフ体', mono: '等幅',
+  comfortable: '標準', compact: 'コンパクト', dense: '高密度', reduced: '控えめ', full: '通常', standard: '標準', high: '高',
+  scientific: '科学的な配色', pastel: 'パステル', vivid: 'ビビッド', monochrome: 'モノクロ',
+  apply: 'テーマを適用', choosePreset: '保存済みプリセット', duplicate: 'テーマパックを複製', cancel: '変更をキャンセル', restore: '既定に戻す',
+  editName: 'パック名', editCanvas: 'キャンバス', editSurface: 'カードの背景', editMode: '編集するバリエーション',
+  presetName: 'プリセット名', savePreset: 'プリセットとして保存', download: 'プリセットをエクスポート', downloadPack: 'テーマパックをエクスポート',
+  readFile: 'JSON をインポート', invalid: 'テーマファイルまたはプリセットが無効です。', conflict: '同じ ID とバージョンのテーマが既にあります。',
+  contrastFail: '一部の文字、コントロール、またはチャートラベルのコントラストが基準に達していません。',
+  contrastPass: '必要なコントラストの基準を満たしています。', preview: 'ライブプレビュー', requests: 'リクエスト数',
+  fallback: 'このモードではグラファイトの配色を使用します。', saved: 'テーマを保存しました。', localeFail: '選択した言語を読み込めませんでした。',
+}

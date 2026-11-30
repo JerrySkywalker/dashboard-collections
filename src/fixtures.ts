@@ -4,7 +4,7 @@ import { createDashboard } from './core.js'
 export const fixtureTemplates = ['operations', 'activity', 'analysis'] as const
 export type FixtureTemplate = typeof fixtureTemplates[number]
 
-const fixtureTitles: Record<FixtureTemplate, Record<Locale, string>> = {
+const fixtureTitles: Record<FixtureTemplate, Record<'en' | 'zh-CN', string>> = {
   operations: { en: 'Operations overview', 'zh-CN': '运行概览' },
   activity: { en: 'Activity review', 'zh-CN': '活动回顾' },
   analysis: { en: 'Research and analysis', 'zh-CN': '研究与分析' },
@@ -14,7 +14,7 @@ const fixtureIds: Record<FixtureTemplate, string[]> = {
   activity: ['traffic', 'latency', 'headroom', 'trend', 'events', 'work', 'goals', 'fleet'],
   analysis: ['traffic', 'latency', 'availability', 'headroom', 'trend', 'segments', 'density', 'goals', 'links'],
 }
-const fixtures: Record<string, { type: string; title: Record<Locale, string> }> = {
+const fixtures: Record<string, { type: string; title: Record<'en' | 'zh-CN', string> }> = {
   traffic: { type: 'metric', title: { en: 'Requests', 'zh-CN': '请求量' } },
   latency: { type: 'delta', title: { en: 'Response p95', 'zh-CN': '响应 p95' } },
   availability: { type: 'metric', title: { en: 'Availability', 'zh-CN': '可用率' } },
@@ -60,10 +60,11 @@ const layouts: Partial<Record<LayoutProfile, Record<string, GridPlacement>>> = {
 }
 
 export function createFixtureDashboard(template: FixtureTemplate = 'operations', locale: Locale = 'en'): DashboardDocument {
+  const legacyLocale = locale === 'zh-CN' || locale === 'zh-TW' ? 'zh-CN' : 'en'
   const ids = fixtureIds[template]
-  const instances: WidgetInstance[] = ids.map((id) => ({ id, type: fixtures[id].type, title: fixtures[id].title[locale], sourceRef: id }))
+  const instances: WidgetInstance[] = ids.map((id) => ({ id, type: fixtures[id].type, title: fixtures[id].title[legacyLocale], sourceRef: id }))
   return {
-    ...createDashboard(template, fixtureTitles[template][locale], instances),
+    ...createDashboard(template, fixtureTitles[template][legacyLocale], instances),
     layouts: Object.fromEntries(Object.entries(layouts).map(([profile, items]) =>
       [profile, Object.fromEntries(Object.entries(items).filter(([id]) => ids.includes(id)).map(([id, item]) => [id, { ...item }]))])),
   }

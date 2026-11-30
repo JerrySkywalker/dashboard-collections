@@ -1,0 +1,15 @@
+export const messages = {
+  studio: '主題工作室', scheme: '配色', mode: '模式', accent: '自訂強調色', accentReset: '使用配色的強調色',
+  palette: '圖表色盤', typography: '字型', density: '密度', motion: '動畫', contrast: '對比',
+  scope: '套用至', global: '所有儀表板', dashboard: '目前儀表板', window: '此視窗',
+  system: '依系統', light: '淺色', dark: '深色', oled: 'OLED', editorial: '襯線字型', mono: '等寬字型',
+  comfortable: '舒適', compact: '精簡', dense: '高密度', reduced: '減少', full: '完整', standard: '標準', high: '高',
+  scientific: '科學配色', pastel: '柔和', vivid: '鮮明', monochrome: '單色',
+  apply: '套用主題', choosePreset: '已儲存的預設', duplicate: '複製主題套件', cancel: '取消變更', restore: '還原預設',
+  editName: '套件名稱', editCanvas: '畫布', editSurface: '卡片背景', editMode: '選擇要編輯的樣式',
+  presetName: '預設名稱', savePreset: '另存為預設', download: '匯出預設', downloadPack: '匯出主題套件',
+  readFile: '匯入 JSON', invalid: '主題檔案或預設無效。', conflict: '相同識別碼和版本的主題已存在。',
+  contrastFail: '部分文字、控制項或圖表標籤未達對比要求。',
+  contrastPass: '已通過必要的對比檢查。', preview: '即時預覽', requests: '請求數', fallback: '此模式採用石墨灰配色。',
+  saved: '主題已儲存。', localeFail: '無法載入所選語言。',
+}

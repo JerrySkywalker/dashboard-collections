@@ -4,9 +4,19 @@
   --dc-panel: #181a1f;
   --dc-elevated: #202329;
   --dc-border: #30343c;
+  --dc-control-border: #737e90;
   --dc-text: #e4e7ec;
   --dc-muted: #a3a9b6;
   --dc-accent: #8c9eff;
+  --dc-accent-ink: #101735;
+  --dc-focus: var(--dc-accent);
+  --dc-card: var(--dc-panel);
+  --dc-dialog: var(--dc-panel);
+  --dc-chart-grid: var(--dc-border);
+  --dc-scrollbar: var(--dc-control-border);
+  --dc-overlay: #05060a;
+  --dc-shadow-opacity: .45;
+  --dc-motion-duration: 120ms;
   --dc-success: #52c7a5;
   --dc-blue: #7cc8ef;
   --dc-violet: #b7a0ef;
@@ -62,11 +72,28 @@
 .dc-surface[data-density="dense"] { --dc-spacing: 8px; }
 .dc-surface *, .dc-surface *::before, .dc-surface *::after { box-sizing: border-box; }
 .dc-surface { min-inline-size: 0; }
+.dc-theme-studio { padding: clamp(12px, 2vw, 22px); background: var(--dc-canvas); border: 1px solid var(--dc-border); border-radius: var(--dc-radius); }
+.dc-theme-studio h2 { margin-block: 0 12px; font-size: 1.25rem; }
+.dc-theme-packs, .dc-theme-fields, .dc-theme-actions { display: flex; align-items: end; flex-wrap: wrap; gap: var(--dc-spacing); }
+.dc-theme-packs, .dc-theme-fields { margin-block-end: 16px; }
+.dc-theme-studio fieldset { min-inline-size: 0; padding: 10px; border: 1px solid var(--dc-border); border-radius: var(--dc-radius); }
+.dc-theme-packs .dc-button[aria-pressed="true"] { outline: 2px solid var(--dc-focus); outline-offset: -2px; }
+.dc-theme-packs i { inline-size: 1rem; block-size: 1rem; border-radius: 50%; background: var(--dc-accent); }
+.dc-theme-fields label { display: grid; gap: 4px; }
+.dc-theme-fields :where(select, input), .dc-theme-upload { min-block-size: 35px; max-inline-size: 100%; padding: 4px 8px; color: var(--dc-text); background: var(--dc-button, var(--dc-panel)); border: 1px solid var(--dc-control-border); border-radius: 6px; }
+.dc-theme-preview { margin-inline: 0; display: grid; gap: 4px; justify-items: start; max-inline-size: 22rem; color: var(--dc-text); padding: var(--dc-spacing); background: var(--dc-card); border: 1px solid var(--dc-border); border-radius: var(--dc-radius); }
+.dc-theme-preview strong { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+.dc-theme-actions { margin-block-end: 12px; }
+.dc-theme-upload { display: grid; gap: 6px; }
+@media (forced-colors: active) {
+  .dc-theme-packs .dc-button[aria-pressed="true"] { outline-color: Highlight; }
+  .dc-surface :where(button, a, input, select, textarea):focus-visible { outline-color: Highlight; }
+}
 .dc-surface button, .dc-surface input, .dc-surface select, .dc-surface textarea,
 .dc-app button, .dc-app input, .dc-app select { font: inherit; }
 .dc-surface :where(button, a, input, select, textarea):focus-visible,
 .dc-app :where(button, a, input, select, textarea):focus-visible {
-  outline: 2px solid var(--dc-accent);
+  outline: 2px solid var(--dc-focus);
   outline-offset: 2px;
 }
 .dc-surface button:disabled { opacity: .48; cursor: not-allowed; }
@@ -76,7 +103,7 @@
 .dc-profile-label { color: var(--dc-muted); gap: 7px; }
 .dc-profile-label > svg { color: var(--dc-blue); }
 .dc-profile-label select, .dc-button, .dc-icon-button, .dc-input {
-  border: 1px solid var(--dc-border);
+  border: 1px solid var(--dc-control-border);
   color: var(--dc-text);
   background-color: var(--dc-elevated);
   border-radius: 6px;
@@ -101,7 +128,7 @@
   padding: var(--dc-spacing);
   border: 1px solid var(--dc-border);
   border-radius: var(--dc-radius);
-  background: var(--dc-panel);
+  background: var(--dc-card);
   overflow: hidden;
 }
 .dc-card:hover, .dc-card:focus-within { border-color: color-mix(in srgb, var(--dc-muted), var(--dc-border) 66%); }
@@ -125,7 +152,7 @@
   color: var(--dc-muted);
 }
 .dc-card-header .dc-icon-button:hover, .dc-card-header .dc-icon-button:focus-visible { color: var(--dc-accent); }
-.dc-card-content { min-inline-size: 0; min-block-size: 0; overflow: auto; scrollbar-width: thin; }
+.dc-card-content { min-inline-size: 0; min-block-size: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--dc-scrollbar) var(--dc-panel); }
 .dc-card-content :where(h3, p) { margin-block-start: 0; }
 .dc-drag-handle { cursor: grab; }
 .dc-drag-handle:active { cursor: grabbing; }
@@ -136,20 +163,21 @@
 .dc-empty { display: grid; min-block-size: 140px; place-items: center; color: var(--dc-muted); border: 1px dashed var(--dc-border); border-radius: var(--dc-radius); }
 .dc-grid .react-resizable-handle { position: absolute; inline-size: 18px; block-size: 18px; z-index: 2; inset: auto 0 0 auto; cursor: se-resize; }
 .dc-grid .react-resizable-handle::after { content: ''; display: block; margin: 3px 0 0 3px; inline-size: 8px; block-size: 8px; border-bottom: 2px solid var(--dc-accent); border-right: 2px solid var(--dc-accent); }
-.dc-dialog-overlay { position: fixed; inset: 0; z-index: 40; background: rgb(0 0 0 / 65%); }
+.dc-dialog::backdrop { background: color-mix(in srgb, var(--dc-overlay) 65%, transparent); }
+body:has(.dc-dialog[open]) { overflow: hidden; }
 .dc-dialog {
-  z-index: 41;
   position: fixed;
-  inset: 50% auto auto 50%;
-  transform: translate(-50%, -50%);
+  inset: 0;
+  margin: auto;
   overflow: auto;
   inline-size: min(38rem, calc(100vw - 28px));
   max-block-size: min(82dvh, 56rem);
-  background: var(--dc-panel);
+  background: var(--dc-dialog);
+  color: var(--dc-text);
   border: 1px solid var(--dc-border);
   border-radius: var(--dc-radius);
   padding: 20px;
-  box-shadow: 0 16px 32px rgb(0 0 0 / 32%);
+  box-shadow: 0 16px 32px rgb(from var(--dc-overlay) r g b / var(--dc-shadow-opacity));
 }
 .dc-dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .dc-dialog-heading h2 { margin: 0; font-size: 1.18rem; }

@@ -1,7 +1,9 @@
 /** Shared contracts. These types are transport-neutral and use JSON-compatible values. */
+import type { Locale } from './i18n.js'
+export type { Locale } from './i18n.js'
+
 export const layoutProfiles = ['ultrawide', 'landscape', 'portrait', 'compact'] as const
 export type LayoutProfile = typeof layoutProfiles[number]
-export type Locale = 'en' | 'zh-CN'
 export type Theme = 'graphite' | 'light' | 'amoled' | 'system'
 export type Density = 'comfortable' | 'compact' | 'dense'
 export type WidgetVariant = 'compact' | 'normal' | 'expanded'

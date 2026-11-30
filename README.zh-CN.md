@@ -22,4 +22,4 @@ Playground 和 Storybook 分别在回环端口 4174 和 6006 运行。公共包�
 
 `DashboardSurface` 接收布局文档、更新回调和规范化数据源观测。应用可以订阅可见卡片引用，持久化按修订号处理冲突。详见[公共契约与集成](docs/contracts.md)。
 
-当前交付为源码候选。项目许可证和正式发行待批准。[第三方声明](NOTICE.md)
+Dashboard Collections 自有源码采用 [MIT 许可证](LICENSE)。第三方依赖与单独授权的资产适用各自条款。正式发行须单独批准。参阅[第三方声明](NOTICE.md)。
