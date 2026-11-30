@@ -147,6 +147,7 @@ export function DashboardSurface({
   const [future, setFuture] = useState<DashboardDocument[]>([])
   const root = useRef<HTMLDivElement>(null)
   const grid = useRef<HTMLDivElement>(null)
+  const returnFocus = useRef<HTMLElement | null>(null)
   const { width, containerRef, mounted } = useContainerWidth({ initialWidth: 1024 })
   const activeProfile = profile ?? (selected === 'auto' ? dashboard.defaultProfile ?? profileFor(width, viewportHeight) : selected)
   const columns = layoutColumns(activeProfile)
@@ -261,11 +262,15 @@ export function DashboardSurface({
   }
 
   function open(kind: typeof dialog, id?: string) {
+    if (kind && document.activeElement instanceof HTMLElement) returnFocus.current = document.activeElement
     setWidgetId(id ?? null)
     setDialog(kind)
   }
 
-  function close() { open(null) }
+  function close() {
+    open(null)
+    requestAnimationFrame(() => returnFocus.current?.focus())
+  }
   const activeWidget = dashboard.instances.find(({ id }) => id === widgetId)
   const observationFor = (item: WidgetInstance): Observation | undefined => item.sourceRef ? dataBySource[item.sourceRef] : undefined
   function settleGrid(_layout: unknown, _before: LayoutItem | null, after: LayoutItem | null) {
@@ -300,8 +305,8 @@ export function DashboardSurface({
       <div ref={grid}>
         {mounted && <ReactGridLayout width={width} layout={layout} className="dc-grid"
           gridConfig={{ cols: columns, rowHeight: density === 'dense' ? 51 : density === 'compact' ? 57 : 63, margin: [10, 10], containerPadding: [0, 0] }}
-          dragConfig={{ enabled: editing, handle: '.dc-drag-handle', enableUserSelectHack: false }}
-          resizeConfig={{ enabled: editing, handles: ['se'], enableUserSelectHack: false }}
+          dragConfig={{ enabled: editing, handle: '.dc-drag-handle' }}
+          resizeConfig={{ enabled: editing, handles: ['se'] }}
           compactor={noCompactor} onDragStop={settleGrid} onResizeStop={settleGrid}>
           {visible.map((widget) => {
             const observation = observationFor(widget)
