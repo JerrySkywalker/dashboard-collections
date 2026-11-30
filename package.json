@@ -1,0 +1,91 @@
+{
+  "name": "@dashboard-collections/framework",
+  "version": "0.1.0-rc.1",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "files": [
+    "dist",
+    "README.md",
+    "README.zh-CN.md",
+    "NOTICE.md"
+  ],
+  "packageManager": "pnpm@11.25.0",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./contracts": {
+      "types": "./dist/contracts.d.ts",
+      "import": "./dist/contracts.js"
+    },
+    "./data": {
+      "types": "./dist/data.d.ts",
+      "import": "./dist/data.js"
+    },
+    "./integrations": {
+      "types": "./dist/integrations.d.ts",
+      "import": "./dist/integrations.js"
+    },
+    "./server": {
+      "node": {
+        "types": "./dist/server.d.ts",
+        "import": "./dist/server.js"
+      }
+    },
+    "./desktop": {
+      "types": "./dist/desktop.d.ts",
+      "import": "./dist/desktop.js"
+    },
+    "./layout": {
+      "types": "./dist/layout.d.ts",
+      "import": "./dist/layout.js"
+    },
+    "./styles.css": "./dist/styles.css"
+  },
+  "sideEffects": [
+    "*.css"
+  ],
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 4174 --strictPort",
+    "build": "pnpm run build:package && pnpm run build:web",
+    "build:package": "tsc -p tsconfig.package.json && node scripts/styles.mjs",
+    "build:web": "vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts tests/*.test.tsx",
+    "test:e2e": "playwright test",
+    "storybook": "storybook dev -p 6006 --host 127.0.0.1 --config-dir apps/storybook/.storybook",
+    "build:storybook": "storybook build --config-dir apps/storybook/.storybook",
+    "build:desktop": "tauri build",
+    "candidate": "pnpm run build:package && pnpm pack"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "dependencies": {
+    "@radix-ui/react-dialog": "1.3.1",
+    "@tauri-apps/api": "2.13.0",
+    "echarts": "6.1.0",
+    "lucide-react": "1.84.0",
+    "react-grid-layout": "2.3.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@storybook/react-vite": "10.6.9",
+    "@tauri-apps/cli": "2.13.0",
+    "@types/node": "24.10.9",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "storybook": "10.6.9",
+    "tsx": "4.21.0",
+    "typescript": "5.9.3",
+    "vite": "7.3.1"
+  }
+}

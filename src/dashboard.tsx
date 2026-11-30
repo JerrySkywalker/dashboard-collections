@@ -1,0 +1,340 @@
+import * as Dialog from '@radix-ui/react-dialog'
+import { Copy, Eye, Grip, LayoutGrid, Lock, Maximize2, Pencil, Plus, Redo2, Settings2, Trash2, Undo2, Unlock, X } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import ReactGridLayout, { noCompactor, useContainerWidth, type LayoutItem } from 'react-grid-layout'
+import { layoutProfiles, type DashboardDocument, type Density, type GridPlacement, type LayoutProfile, type Locale, type Observation, type Observations, type Theme, type WidgetInstance } from './contracts.js'
+import { layoutColumns, layoutEngine, profileFor, type WidgetBounds } from './layout.js'
+import { getWidgetDefinition, validateWidgetSettings, WidgetView, widgetRegistry } from './widgets.js'
+
+const words = {
+  en: {
+    edit: 'Edit dashboard', observe: 'View dashboard', gallery: 'Widget gallery', galleryHint: 'Search for a widget to add to this page.',
+    search: 'Search widgets', add: 'Add widget', undo: 'Undo', redo: 'Redo', profile: 'Layout profile', auto: 'Automatic',
+    ultrawide: 'Ultrawide', landscape: 'Landscape', portrait: 'Portrait', compact: 'Compact', close: 'Close',
+    lock: 'Lock position', unlock: 'Unlock position', duplicate: 'Duplicate widget', remove: 'Remove widget',
+    configure: 'Configure widget', title: 'Title', source: 'Source', group: 'Group', settings: 'Widget settings (JSON)', save: 'Apply',
+    settingsHint: 'Choose a data source and adjust the widget settings.', expand: 'Expand widget', hidden: 'Hidden on this profile',
+    hide: 'Hide on this profile', show: 'Show on this profile', noWidgets: 'This dashboard has no visible widgets.', noSource: 'Unbound',
+    movement: 'Use arrow keys to move. Hold Shift and use arrow keys to resize.',
+    layout: 'Card grid', use: 'Add', noneFound: 'No matching widgets.', issues: 'Check the widget settings.',
+  },
+  'zh-CN': {
+    edit: '编辑看板', observe: '查看看板', gallery: '控件库', galleryHint: '查找并添加控件。',
+    search: '搜索控件', add: '添加控件', undo: '撤销', redo: '重做', profile: '布局方案', auto: '自动',
+    ultrawide: '超宽屏', landscape: '横屏', portrait: '竖屏', compact: '紧凑窗口', close: '关闭',
+    lock: '锁定位置', unlock: '解锁位置', duplicate: '复制控件', remove: '删除控件',
+    configure: '配置控件', title: '标题', source: '数据源', group: '分组', settings: '控件设置 (JSON)', save: '应用',
+    settingsHint: '选择数据源并调整控件设置。', expand: '放大控件', hidden: '本布局已隐藏',
+    hide: '在本布局隐藏', show: '在本布局显示', noWidgets: '此看板没有可见控件。', noSource: '未绑定',
+    movement: '方向键移动。按住 Shift 并按方向键调整大小。',
+    layout: '卡片网格', use: '添加', noneFound: '没有匹配的控件。', issues: '请检查控件设置。',
+  },
+} as const
+type Words = typeof words[Locale]
+
+export interface DashboardSurfaceProps {
+  dashboard: DashboardDocument
+  onChange: (next: DashboardDocument) => void
+  dataBySource?: Observations
+  locale?: Locale
+  theme?: Theme
+  density?: Density
+  profile?: LayoutProfile
+  availableSources?: Array<{ id: string; label: string }>
+  initialEditing?: boolean
+  showToolbar?: boolean
+  onVisibleSourceRefsChange?: (sourceRefs: readonly string[]) => void
+}
+
+const defaultObservations: Observations = {}
+const defaultSources: Array<{ id: string; label: string }> = []
+const arrows: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
+const bounds: WidgetBounds = ({ type }) => {
+  const manifest = getWidgetDefinition(type)
+  const min = manifest?.min ?? { w: 2, h: 2 }
+  const max = manifest?.max ?? { w: 24, h: 20 }
+  return { minW: min.w, minH: min.h, maxW: max.w, maxH: max.h }
+}
+
+function Control({ label, children, onClick, disabled }: { label: string; children: ReactNode; onClick: () => void; disabled?: boolean }) {
+  return <button type="button" className="dc-icon-button" aria-label={label} title={label} onClick={onClick} disabled={disabled}>{children}</button>
+}
+
+function CardDialog({ title, description, closeLabel, content, container, dismiss }: {
+  title: string; description?: string; closeLabel: string; content: ReactNode; container: HTMLDivElement | null; dismiss: () => void
+}) {
+  return <Dialog.Root open onOpenChange={(open) => !open && dismiss()}>
+    <Dialog.Portal container={container}>
+      <Dialog.Overlay className="dc-dialog-overlay"/>
+      <Dialog.Content className="dc-dialog" {...(!description ? { 'aria-describedby': undefined } : {})}>
+        <div className="dc-dialog-heading">
+          <Dialog.Title>{title}</Dialog.Title>
+          <Dialog.Close className="dc-icon-button" aria-label={closeLabel}><X aria-hidden="true" size={17}/></Dialog.Close>
+        </div>
+        {description && <Dialog.Description>{description}</Dialog.Description>}
+        {content}
+      </Dialog.Content>
+    </Dialog.Portal>
+  </Dialog.Root>
+}
+
+function Gallery({ locale, labels, onAdd }: { locale: Locale; labels: Words; onAdd: (type: string) => void }) {
+  const [query, setQuery] = useState('')
+  const matches = Object.values(widgetRegistry).filter((item) => {
+    const search = query.trim().toLocaleLowerCase(locale)
+    return [item.type, item.title[locale], item.category].some((value) => value?.toLocaleLowerCase(locale).includes(search))
+  })
+  return <>
+    <input className="dc-input" autoFocus type="search" aria-label={labels.search} placeholder={labels.search} value={query} onChange={(event) => setQuery(event.target.value)}/>
+    <ul className="dc-gallery" data-testid="widget-gallery">
+      {matches.map((item) => <li key={item.type}>
+        <div className="dc-gallery-glyph" aria-hidden="true"><LayoutGrid size={18}/></div>
+        <div className="dc-gallery-description"><strong>{item.title[locale]}</strong><span>{item.type}</span></div>
+        <button className="dc-button" type="button" onClick={() => onAdd(item.type)} aria-label={`${labels.use} ${item.title[locale]}`}><Plus size={15} aria-hidden="true"/>{labels.use}</button>
+      </li>)}
+    </ul>
+    {!matches.length && <p className="dc-muted">{labels.noneFound}</p>}
+  </>
+}
+
+function Settings({ widget, labels, sources, apply }: {
+  widget: WidgetInstance; labels: Words; sources: Array<{ id: string; label: string }>; apply: (next: WidgetInstance) => void
+}) {
+  const [title, setTitle] = useState(widget.title)
+  const [source, setSource] = useState(widget.sourceRef ?? '')
+  const [group, setGroup] = useState(widget.group ?? '')
+  const [settings, setSettings] = useState(JSON.stringify(widget.settings ?? {}, null, 2))
+  const [issue, setIssue] = useState('')
+  return <form className="dc-settings" onSubmit={(event) => {
+    event.preventDefault()
+    try {
+      const result = validateWidgetSettings(widget.type, JSON.parse(settings))
+      if (!result.ok || !title.trim()) { setIssue(labels.issues); return }
+      apply({ ...widget, title: title.trim(), sourceRef: source || undefined, group: group.trim() || undefined, settings: result.value })
+    } catch { setIssue(labels.issues) }
+  }}>
+    <label>{labels.title}<input className="dc-input" required maxLength={100} value={title} onChange={(event) => setTitle(event.target.value)}/></label>
+    <label>{labels.source}<select className="dc-input" value={source} onChange={(event) => setSource(event.target.value)}>
+      <option value="">{labels.noSource}</option>
+      {source && !sources.some((item) => item.id === source) && <option value={source}>{source}</option>}
+      {sources.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+    </select></label>
+    <label>{labels.group}<input className="dc-input" maxLength={64} value={group} onChange={(event) => setGroup(event.target.value)}/></label>
+    <label>{labels.settings}<textarea className="dc-input" spellCheck={false} value={settings} rows={5} maxLength={8000} onChange={(event) => setSettings(event.target.value)}/></label>
+    {issue && <p className="dc-error" role="alert">{issue}</p>}
+    <button className="dc-button dc-primary" type="submit">{labels.save}</button>
+  </form>
+}
+
+function widgetVariant(placement: GridPlacement, profile: LayoutProfile) {
+  const widthFraction = placement.w / layoutColumns(profile)
+  if (placement.h <= 2 || (profile === 'compact' && widthFraction < 1)) return 'compact' as const
+  if (placement.h >= 5 && widthFraction >= 0.45) return 'expanded' as const
+  return 'normal' as const
+}
+
+export function DashboardSurface({
+  dashboard, onChange, dataBySource = defaultObservations, locale = 'en', theme = 'graphite', density = 'comfortable',
+  profile, availableSources = defaultSources, initialEditing = false, showToolbar = true, onVisibleSourceRefsChange,
+}: DashboardSurfaceProps) {
+  const labels = words[locale]
+  const [editing, setEditing] = useState(initialEditing)
+  const [selected, setSelected] = useState<LayoutProfile | 'auto'>('auto')
+  const [viewportHeight, setViewportHeight] = useState(() => globalThis.window?.innerHeight ?? 768)
+  const [dialog, setDialog] = useState<'gallery' | 'settings' | 'expand' | null>(null)
+  const [widgetId, setWidgetId] = useState<string | null>(null)
+  const [past, setPast] = useState<DashboardDocument[]>([])
+  const [future, setFuture] = useState<DashboardDocument[]>([])
+  const root = useRef<HTMLDivElement>(null)
+  const grid = useRef<HTMLDivElement>(null)
+  const { width, containerRef, mounted } = useContainerWidth({ initialWidth: 1024 })
+  const activeProfile = profile ?? (selected === 'auto' ? dashboard.defaultProfile ?? profileFor(width, viewportHeight) : selected)
+  const columns = layoutColumns(activeProfile)
+
+  useEffect(() => {
+    const listener = () => setViewportHeight(window.innerHeight)
+    window.addEventListener('resize', listener, { passive: true })
+    return () => window.removeEventListener('resize', listener)
+  }, [])
+
+  useEffect(() => {
+    setPast([])
+    setFuture([])
+    setDialog(null)
+    setWidgetId(null)
+  }, [dashboard.id])
+
+  const placements = useMemo(() => layoutEngine.resolve(dashboard, activeProfile, bounds), [dashboard, activeProfile])
+  const visible = dashboard.instances.filter(({ id }) => placements[id]?.visible !== false)
+  const hidden = dashboard.instances.filter(({ id }) => placements[id]?.visible === false)
+  const layout: LayoutItem[] = visible.map((widget) => {
+    const capability = bounds(widget)
+    return {
+      ...placements[widget.id], i: widget.id, static: !editing || widget.locked, minW: Math.min(capability.minW, columns),
+      maxW: Math.min(capability.maxW, columns), minH: capability.minH, maxH: capability.maxH,
+    }
+  })
+
+  useEffect(() => {
+    if (!onVisibleSourceRefsChange || !mounted || !grid.current) return
+    const elements = [...grid.current.querySelectorAll<HTMLElement>('[data-source-ref]')]
+    if (typeof IntersectionObserver === 'undefined') {
+      onVisibleSourceRefsChange([...new Set(elements.map((element) => element.dataset.sourceRef!))].sort())
+      return
+    }
+    const observed = new Set<Element>()
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) observed.add(entry.target)
+        else observed.delete(entry.target)
+      }
+      onVisibleSourceRefsChange([...new Set([...observed].map((element) => (element as HTMLElement).dataset.sourceRef!))].sort())
+    })
+    for (const element of elements) observer.observe(element)
+    if (!elements.length) onVisibleSourceRefsChange([])
+    return () => observer.disconnect()
+  }, [dashboard.instances, placements, mounted, onVisibleSourceRefsChange])
+
+  const commit = useCallback((next: DashboardDocument) => {
+    if (next === dashboard) return
+    setPast((history) => [...history.slice(-49), dashboard])
+    setFuture([])
+    onChange(next)
+  }, [dashboard, onChange])
+
+  function undo() {
+    const previous = past.at(-1)
+    if (!previous) return
+    setPast(past.slice(0, -1))
+    setFuture([dashboard, ...future])
+    onChange({ ...previous, revision: dashboard.revision })
+  }
+
+  function redo() {
+    const next = future[0]
+    if (!next) return
+    setPast([...past, dashboard])
+    setFuture(future.slice(1))
+    onChange({ ...next, revision: dashboard.revision })
+  }
+
+  function add(type: string, duplicate?: WidgetInstance) {
+    if (dashboard.instances.length >= 100) return
+    const definition = getWidgetDefinition(type)
+    const instance = {
+      ...duplicate, id: `widget-${globalThis.crypto.randomUUID()}`, type,
+      title: duplicate?.title ?? definition?.title[locale] ?? type,
+      locked: false,
+    }
+    commit({ ...dashboard, instances: [...dashboard.instances, instance] })
+    close()
+  }
+
+  function remove(id: string) {
+    const layouts = Object.fromEntries(Object.entries(dashboard.layouts).map(([key, items]) =>
+      [key, Object.fromEntries(Object.entries(items).filter(([item]) => item !== id))]))
+    commit({ ...dashboard, instances: dashboard.instances.filter((item) => item.id !== id), layouts })
+  }
+
+  function change(widget: WidgetInstance) {
+    commit({ ...dashboard, instances: dashboard.instances.map((item) => item.id === widget.id ? widget : item) })
+  }
+
+  function setVisibility(id: string, visible: boolean) {
+    const next = { ...placements, [id]: { ...placements[id], visible } }
+    const updated = { ...dashboard, layouts: { ...dashboard.layouts, [activeProfile]: next } }
+    commit({ ...updated, layouts: { ...updated.layouts, [activeProfile]: layoutEngine.resolve(updated, activeProfile, bounds) } })
+  }
+
+  function place(id: string, next: GridPlacement) {
+    commit(layoutEngine.update(dashboard, activeProfile, id, next, bounds))
+  }
+
+  function move(event: KeyboardEvent, widget: WidgetInstance) {
+    const direction = arrows[event.key]
+    if (!direction || !editing || widget.locked) return
+    event.preventDefault()
+    const [dx, dy] = direction
+    const current = placements[widget.id]
+    if (event.shiftKey) place(widget.id, { ...current, w: current.w + dx, h: current.h + dy })
+    else place(widget.id, { ...current, x: current.x + dx, y: current.y + dy })
+  }
+
+  function open(kind: typeof dialog, id?: string) {
+    setWidgetId(id ?? null)
+    setDialog(kind)
+  }
+
+  function close() { open(null) }
+  const activeWidget = dashboard.instances.find(({ id }) => id === widgetId)
+  const observationFor = (item: WidgetInstance): Observation | undefined => item.sourceRef ? dataBySource[item.sourceRef] : undefined
+  function settleGrid(_layout: unknown, _before: LayoutItem | null, after: LayoutItem | null) {
+    if (after && editing) place(after.i, { x: after.x, y: after.y, w: after.w, h: after.h, visible: true })
+  }
+
+  return <section ref={root} className="dc-surface" data-theme={theme} data-density={density} data-testid="dashboard-surface"
+    data-profile={activeProfile} data-editing={String(editing)} data-app-ready={String(mounted)} lang={locale} aria-label={dashboard.title}>
+    {showToolbar && <div className="dc-toolbar">
+      <label className="dc-profile-label"><LayoutGrid size={15} aria-hidden="true"/><span>{labels.profile}</span>
+        <select aria-label={labels.profile} value={profile ?? selected} disabled={Boolean(profile)} onChange={(event) => setSelected(event.target.value as LayoutProfile | 'auto')}>
+          <option value="auto">{labels.auto}</option>
+          {layoutProfiles.map((item) => <option key={item} value={item}>{labels[item]}</option>)}
+        </select>
+      </label>
+      <div className="dc-toolbar-actions">
+        {editing && <>
+          <Control label={labels.undo} disabled={!past.length} onClick={undo}><Undo2 aria-hidden="true" size={16}/></Control>
+          <Control label={labels.redo} disabled={!future.length} onClick={redo}><Redo2 aria-hidden="true" size={16}/></Control>
+          <button type="button" className="dc-button dc-primary" aria-label={labels.add} disabled={dashboard.instances.length >= 100} onClick={() => open('gallery')}><Plus aria-hidden="true" size={16}/>{labels.add}</button>
+        </>}
+        <button type="button" className="dc-button" aria-label={editing ? labels.observe : labels.edit} aria-pressed={editing}
+          onClick={() => setEditing(!editing)}>{editing ? <Eye aria-hidden="true" size={16}/> : <Pencil aria-hidden="true" size={16}/>}
+          {editing ? labels.observe : labels.edit}</button>
+      </div>
+    </div>}
+    {editing && hidden.length > 0 && <div className="dc-hidden" aria-label={labels.hidden}>
+      <span>{labels.hidden}</span>
+      {hidden.map((widget) => <button type="button" className="dc-button" key={widget.id} aria-label={`${labels.show}: ${widget.title}`} onClick={() => setVisibility(widget.id, true)}>{widget.title}</button>)}
+    </div>}
+    <div ref={containerRef} className="dc-grid-measure" aria-label={labels.layout}>
+      <div ref={grid}>
+        {mounted && <ReactGridLayout width={width} layout={layout} className="dc-grid"
+          gridConfig={{ cols: columns, rowHeight: density === 'dense' ? 51 : density === 'compact' ? 57 : 63, margin: [10, 10], containerPadding: [0, 0] }}
+          dragConfig={{ enabled: editing, handle: '.dc-drag-handle', enableUserSelectHack: false }}
+          resizeConfig={{ enabled: editing, handles: ['se'], enableUserSelectHack: false }}
+          compactor={noCompactor} onDragStop={settleGrid} onResizeStop={settleGrid}>
+          {visible.map((widget) => {
+            const observation = observationFor(widget)
+            return <div key={widget.id} className="dc-card-cell" data-card-id={widget.id} data-widget-type={widget.type}>
+              <article className="dc-card" aria-label={widget.title} data-group={widget.group} data-source-ref={widget.sourceRef}
+                data-observation={observation?.quality ?? 'unavailable'}>
+                <header className={`dc-card-header${editing && !widget.locked ? ' dc-drag-handle' : ''}`}>
+                  {editing && !widget.locked && <button type="button" className="dc-grip" onKeyDown={(event) => move(event, widget)} aria-label={labels.movement}><Grip aria-hidden="true" size={14}/></button>}
+                  <h2>{widget.title}</h2>
+                  <Control label={labels.expand} onClick={() => open('expand', widget.id)}><Maximize2 aria-hidden="true" size={13}/></Control>
+                </header>
+                <div className="dc-card-content">
+                  <WidgetView instance={widget} observation={observation} locale={locale} variant={widgetVariant(placements[widget.id], activeProfile)}/>
+                </div>
+                {editing && <footer className="dc-card-actions">
+                  <Control label={labels.configure} onClick={() => open('settings', widget.id)}><Settings2 aria-hidden="true" size={15}/></Control>
+                  <Control label={widget.locked ? labels.unlock : labels.lock} onClick={() => change({ ...widget, locked: !widget.locked })}>{widget.locked ? <Lock aria-hidden="true" size={15}/> : <Unlock aria-hidden="true" size={15}/>}</Control>
+                  <Control label={labels.duplicate} disabled={dashboard.instances.length >= 100} onClick={() => add(widget.type, widget)}><Copy aria-hidden="true" size={15}/></Control>
+                  <Control label={labels.hide} onClick={() => setVisibility(widget.id, false)}><Eye aria-hidden="true" size={15}/></Control>
+                  <Control label={labels.remove} onClick={() => remove(widget.id)}><Trash2 aria-hidden="true" size={15}/></Control>
+                </footer>}
+              </article>
+            </div>
+          })}
+        </ReactGridLayout>}
+        {mounted && !visible.length && <p className="dc-empty">{labels.noWidgets}</p>}
+      </div>
+    </div>
+    {dialog === 'gallery' && <CardDialog title={labels.gallery} description={labels.galleryHint} container={root.current} closeLabel={labels.close} dismiss={close}
+      content={<Gallery locale={locale} labels={labels} onAdd={add}/>}/>}
+    {dialog === 'settings' && activeWidget && <CardDialog title={labels.configure} description={labels.settingsHint} container={root.current} closeLabel={labels.close} dismiss={close}
+      content={<Settings widget={activeWidget} labels={labels} sources={availableSources} apply={(updated) => { change(updated); close() }}/>}/>}
+    {dialog === 'expand' && activeWidget && <CardDialog title={activeWidget.title} container={root.current} closeLabel={labels.close} dismiss={close}
+      content={<div className="dc-expanded"><WidgetView instance={activeWidget} observation={observationFor(activeWidget)} locale={locale} variant="expanded"/></div>}/>}
+  </section>
+}
