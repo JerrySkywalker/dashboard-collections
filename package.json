@@ -1,6 +1,6 @@
 {
   "name": "@dashboard-collections/framework",
-  "version": "0.2.0-rc.3",
+  "version": "0.3.0-rc.1",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -52,6 +52,10 @@
     "./preferences": {
       "types": "./dist/preferences.d.ts",
       "import": "./dist/preferences.js"
+    },
+    "./bindings": {
+      "types": "./dist/bindings.d.ts",
+      "import": "./dist/bindings.js"
     },
     "./data": {
       "types": "./dist/data.d.ts",
