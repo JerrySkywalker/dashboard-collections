@@ -2,6 +2,8 @@ import { Copy, Eye, Grip, LayoutGrid, Lock, Maximize2, Pencil, Plus, Redo2, Sett
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import ReactGridLayout, { noCompactor, useContainerWidth, type LayoutItem } from 'react-grid-layout'
 import { layoutProfiles, type DashboardDocument, type Density, type GridPlacement, type LayoutProfile, type Locale, type Observation, type Observations, type Theme, type WidgetInstance } from './contracts.js'
+import { bindingAvailability, bindingKey, type BindingSource, type DataBinding } from './bindings.js'
+import { VisualBindingEditor, type BindingEditorLabels, type BindingPreview } from './binding-editor.js'
 import { instanceLimit, parseDashboard, type DashboardPolicy } from './core.js'
 import { createFixtureObservations } from './fixtures.js'
 import { layoutColumns, layoutEngine, profileFor, type WidgetBounds } from './layout.js'
@@ -60,6 +62,11 @@ export interface DashboardSurfaceProps {
   showToolbar?: boolean
   persistencePolicy?: DashboardPolicy
   onVisibleSourceRefsChange?: (sourceRefs: readonly string[]) => void
+  bindingSources?: readonly BindingSource[]
+  bindingLabels?: Partial<BindingEditorLabels>
+  previewBinding?: BindingPreview
+  dataByBinding?: Observations
+  onVisibleBindingsChange?: (bindings: readonly DataBinding[]) => void
 }
 
 const defaultObservations: Observations = {}
@@ -156,11 +163,14 @@ function Gallery({ locale, labels, onAdd }: { locale: Locale; labels: Words; onA
     {!matches.length && <p className="dc-muted">{labels.noneFound}</p>}
   </>
 }
-function Settings({ widget, labels, sources, apply }: {
+function Settings({ widget, locale, labels, sources, bindingSources, bindingLabels, previewBinding, apply }: {
   widget: WidgetInstance; labels: Words; sources: Array<{ id: string; label: string }>; apply: (next: WidgetInstance) => void
+  locale: Locale; bindingSources?: readonly BindingSource[]; bindingLabels?: Partial<BindingEditorLabels>; previewBinding?: BindingPreview
 }) {
   const [title, setTitle] = useState(widget.title)
   const [source, setSource] = useState(widget.sourceRef ?? '')
+  const [binding, setBinding] = useState(widget.binding)
+  const capabilities = getWidgetDefinition(widget.type)?.models
   const [group, setGroup] = useState(widget.group ?? '')
   const [settings, setSettings] = useState(JSON.stringify(widget.settings ?? {}, null, 2))
   const [issue, setIssue] = useState('')
@@ -169,15 +179,24 @@ function Settings({ widget, labels, sources, apply }: {
     try {
       const result = validateWidgetSettings(widget.type, JSON.parse(settings))
       if (!result.ok || !title.trim()) { setIssue(labels.issues); return }
-      apply({ ...widget, title: title.trim(), sourceRef: source || undefined, group: group.trim() || undefined, settings: result.value })
+      if (binding && binding !== widget.binding && bindingSources && bindingAvailability(binding, bindingSources) !== 'available') {
+        setIssue(labels.issues); return
+      }
+      apply({ ...widget, title: title.trim(), binding, sourceRef: binding ? undefined : source || undefined,
+        group: group.trim() || undefined, settings: result.value })
     } catch { setIssue(labels.issues) }
   }}>
     <label>{labels.title}<input className="dc-input" required maxLength={100} value={title} onChange={(event) => setTitle(event.target.value)}/></label>
-    <label>{labels.source}<select className="dc-input" value={source} onChange={(event) => setSource(event.target.value)}>
+    {!binding && <label>{labels.source}<select className="dc-input" value={source} onChange={(event) => setSource(event.target.value)}>
       <option value="">{labels.noSource}</option>
       {source && !sources.some((item) => item.id === source) && <option value={source}>{source}</option>}
       {sources.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-    </select></label>
+    </select></label>}
+    {bindingSources && <VisualBindingEditor sources={bindingSources} value={binding} capabilities={capabilities}
+      labels={{ ...bindingLabels, source: bindingLabels?.source ?? 'Binding source' }}
+      onChange={next => { if (next) setSource(''); setBinding(next) }} preview={previewBinding}
+      renderReading={reading => <WidgetView instance={widget} observation={reading.observation} locale={locale} variant="compact"/>}/>
+    }
     <label>{labels.group}<input className="dc-input" maxLength={64} value={group} onChange={(event) => setGroup(event.target.value)}/></label>
     <label>{labels.settings}<textarea className="dc-input" spellCheck={false} value={settings} rows={5} maxLength={56_000} onChange={(event) => setSettings(event.target.value)}/></label>
     {issue && <p className="dc-error" role="alert">{issue}</p>}
@@ -215,6 +234,7 @@ export function DashboardSurface({
   dashboard, onChange, dataBySource = defaultObservations, locale = 'en', theme = 'graphite', density: legacyDensity = 'comfortable',
   appearance, themePacks, timeZone,
   profile, availableSources = defaultSources, initialEditing = false, showToolbar = true, persistencePolicy, onVisibleSourceRefsChange,
+  bindingSources, bindingLabels, previewBinding, dataByBinding = defaultObservations, onVisibleBindingsChange,
 }: DashboardSurfaceProps) {
   const { messages: labels } = useLocaleMessages(editorMessages, locale)
   useLocaleMessages(catalogMessages, locale)
@@ -257,6 +277,9 @@ export function DashboardSurface({
     setInvalidEdit(false)
   }, [dashboard.id])
 
+  const typedBindings = useMemo(() => new Map(dashboard.instances.flatMap(instance =>
+    instance.binding ? [[instance.id, { binding: instance.binding, key: bindingKey(instance.binding) }] as const] : []
+  )), [dashboard.instances])
   const placements = useMemo(() => layoutEngine.resolve(dashboard, activeProfile, gridBounds), [dashboard, activeProfile, gridBounds])
   const visible = dashboard.instances.filter(({ id }) => placements[id]?.visible !== false)
   const hidden = dashboard.instances.filter(({ id }) => placements[id]?.visible === false)
@@ -269,24 +292,37 @@ export function DashboardSurface({
   })
 
   useEffect(() => {
-    if (!onVisibleSourceRefsChange || !mounted || !grid.current) return
-    const elements = [...grid.current.querySelectorAll<HTMLElement>('[data-source-ref]')]
-    if (typeof IntersectionObserver === 'undefined') {
-      onVisibleSourceRefsChange([...new Set(elements.map((element) => element.dataset.sourceRef!))].sort())
-      return
+    if ((!onVisibleSourceRefsChange && !onVisibleBindingsChange) || !mounted || !grid.current) return
+    const ranges = { manual: 0, "5m": 1, "1m": 2, "15s": 3 } as const
+    function publish(elements: Iterable<Element>) {
+      const legacy = new Set<string>()
+      const typed = new Map<string, DataBinding>()
+      for (const element of elements) {
+        const { sourceRef, bindingWidget } = (element as HTMLElement).dataset
+        if (sourceRef) legacy.add(sourceRef)
+        const candidate = bindingWidget ? typedBindings.get(bindingWidget) : undefined
+        if (candidate) {
+          const current = typed.get(candidate.key)
+          if (!current || ranges[candidate.binding.refreshPolicy] > ranges[current.refreshPolicy])
+            typed.set(candidate.key, candidate.binding)
+        }
+      }
+      onVisibleSourceRefsChange?.([...legacy].sort())
+      onVisibleBindingsChange?.([...typed.keys()].sort().map(key => typed.get(key)!))
     }
+    const elements = [...grid.current.querySelectorAll<HTMLElement>('[data-source-ref],[data-binding-widget]')]
+    if (typeof IntersectionObserver === 'undefined' || !elements.length) return publish(elements)
     const observed = new Set<Element>()
-    const observer = new IntersectionObserver((entries) => {
+    const observer = new IntersectionObserver(entries => {
       for (const entry of entries) {
         if (entry.isIntersecting) observed.add(entry.target)
         else observed.delete(entry.target)
       }
-      onVisibleSourceRefsChange([...new Set([...observed].map((element) => (element as HTMLElement).dataset.sourceRef!))].sort())
+      publish(observed)
     })
     for (const element of elements) observer.observe(element)
-    if (!elements.length) onVisibleSourceRefsChange([])
     return () => observer.disconnect()
-  }, [dashboard.instances, placements, mounted, onVisibleSourceRefsChange])
+  }, [typedBindings, placements, mounted, onVisibleSourceRefsChange, onVisibleBindingsChange])
 
   const commit = useCallback((next: DashboardDocument) => {
     if (next === dashboard) return false
@@ -368,7 +404,10 @@ export function DashboardSurface({
     requestAnimationFrame(() => returnFocus.current?.focus())
   }
   const activeWidget = dashboard.instances.find(({ id }) => id === widgetId)
-  const observationFor = (item: WidgetInstance): Observation | undefined => item.sourceRef ? dataBySource[item.sourceRef] : undefined
+  const observationFor = (item: WidgetInstance): Observation | undefined => {
+    const typed = typedBindings.get(item.id)
+    return typed ? dataByBinding[typed.key] : item.sourceRef ? dataBySource[item.sourceRef] : undefined
+  }
   function settleGrid(_layout: unknown, _before: LayoutItem | null, after: LayoutItem | null) {
     if (after && editing) place(after.i, { x: after.x, y: after.y, w: after.w, h: after.h, visible: true })
   }
@@ -410,7 +449,7 @@ export function DashboardSurface({
           {visible.map((widget) => {
             const observation = observationFor(widget)
             return <div key={widget.id} className="dc-card-cell" data-card-id={widget.id} data-widget-type={widget.type}>
-              <article className="dc-card" dir={localeDetails[locale].direction} aria-label={widget.title} data-group={widget.group} data-source-ref={widget.sourceRef}
+              <article className="dc-card" dir={localeDetails[locale].direction} aria-label={widget.title} data-group={widget.group} data-source-ref={widget.sourceRef} data-binding-widget={widget.binding ? widget.id : undefined}
                 data-observation={observation?.quality ?? 'unavailable'}>
                 <header className={`dc-card-header${editing && !widget.locked ? ' dc-drag-handle' : ''}`}>
                   {editing && !widget.locked && <button type="button" className="dc-grip" onKeyDown={(event) => move(event, widget)} aria-label={labels.movement}><Grip aria-hidden="true" size={14}/></button>}
@@ -437,7 +476,8 @@ export function DashboardSurface({
     {dialog === 'gallery' && <CardDialog title={labels.gallery} description={labels.galleryHint} closeLabel={labels.close} dismiss={close}
       content={<Gallery locale={locale} labels={labels} onAdd={add}/>}/>}
     {dialog === 'settings' && activeWidget && <CardDialog title={labels.configure} description={labels.settingsHint} closeLabel={labels.close} dismiss={close}
-      content={<Settings widget={activeWidget} labels={labels} sources={availableSources} apply={(updated) => { if (change(updated)) close() }}/>}/>}
+      content={<Settings widget={activeWidget} locale={locale} labels={labels} sources={availableSources} bindingSources={bindingSources}
+        bindingLabels={bindingLabels} previewBinding={previewBinding} apply={(updated) => { if (change(updated)) close() }}/>}/>}
     {dialog === 'expand' && activeWidget && <CardDialog title={activeWidget.title} closeLabel={labels.close} dismiss={close}
       content={<div className="dc-expanded"><WidgetView instance={activeWidget} observation={observationFor(activeWidget)} locale={locale} timeZone={timeZone} variant="expanded"/></div>}/>}
   </section></ThemeContext.Provider>

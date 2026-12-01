@@ -192,6 +192,10 @@ body:has(.dc-dialog[open]) { overflow: hidden; }
 .dc-gallery-preview { padding: 8px; border: 1px solid var(--dc-border); border-radius: 6px; }
 .dc-gallery-preview > p { margin: 0 0 4px; color: var(--dc-muted); }
 .dc-card-group { display: block; color: var(--dc-accent); font-weight: 500; }
+.dc-binding-editor { display: grid; gap: .5rem; }
+.dc-binding-editor label { display: grid; gap: .25rem; }
+.dc-source-center summary { cursor: pointer; }
+.dc-source-center section { margin-inline-start: 1rem; }
 .dc-settings { display: grid; gap: 10px; }
 .dc-settings label { display: grid; gap: 4px; color: var(--dc-muted); }
 .dc-settings .dc-primary { justify-self: start; }

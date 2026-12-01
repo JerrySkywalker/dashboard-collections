@@ -1,4 +1,5 @@
 import { layoutProfiles, type DashboardDocument, type GridPlacement, type LayoutProfile, type WidgetInstance, type WidgetSetting } from './contracts.js'
+import { parseDataBinding, type DataBinding } from './bindings.js'
 import { layoutColumns, placementsOverlap } from './layout.js'
 import { getWidgetDefinition, safeSettingText, validateWidgetSettings } from './widget-catalog.js'
 
@@ -6,7 +7,7 @@ const safeId = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/
 const safeRef = /^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}$/
 const secretField = /secret|password|credential|api.?key|token|auth|cookie|endpoint|url|^href$|prototype/i
 const noControlChars = /^[^\u0000-\u001f\u007f]+$/u
-const widgetKeys = new Set(['id', 'type', 'title', 'sourceRef', 'settings', 'locked', 'group'])
+const widgetKeys = new Set(['id', 'type', 'title', 'sourceRef', 'binding', 'settings', 'locked', 'group'])
 const placementKeys = new Set(['x', 'y', 'w', 'h', 'visible'])
 const documentKeys = new Set(['schemaVersion', 'id', 'title', 'revision', 'instances', 'layouts', 'defaultProfile'])
 
@@ -57,11 +58,17 @@ function validSettings(value: unknown, type: string, policy: DashboardPolicy): v
     ))
 }
 
+function validBinding(value: unknown): boolean {
+  try { parseDataBinding(value); return true }
+  catch { return false }
+}
+
 function validInstance(value: unknown, policy: DashboardPolicy): value is WidgetInstance {
   return isRecord(value) && haveOnly(value, widgetKeys) && id(value.id) && id(value.type) && text(value.title, 100) &&
     (!policy.identifier || (policy.identifier(value.id) && policy.identifier(value.type))) &&
     (value.sourceRef === undefined || (typeof value.sourceRef === 'string' && safeRef.test(value.sourceRef) &&
       !value.sourceRef.includes('://') && (!policy.identifier || policy.identifier(value.sourceRef)))) &&
+    (value.binding === undefined || (value.sourceRef === undefined && validBinding(value.binding))) &&
     (value.group === undefined || text(value.group, 64)) &&
     (value.locked === undefined || typeof value.locked === 'boolean') &&
     (value.settings === undefined || validSettings(value.settings, value.type, policy))
@@ -142,6 +149,7 @@ export function parseDashboard(input: unknown, policy: DashboardPolicy = {}): Da
   if (errors.length) throw new DashboardValidationError(errors)
   const document = structuredClone(value) as DashboardDocument
   for (const widget of document.instances) {
+    if (widget.binding !== undefined) widget.binding = parseDataBinding(widget.binding)
     if (widget.settings === undefined || !getWidgetDefinition(widget.type)) continue
     const result = validateWidgetSettings(widget.type, widget.settings)
     if (result.ok) widget.settings = result.value
@@ -150,6 +158,17 @@ export function parseDashboard(input: unknown, policy: DashboardPolicy = {}): Da
     throw new DashboardValidationError(['Dashboard exceeds the size limit'])
   }
   return document
+}
+
+/** Convert only references mapped by the host and keep the document revision and layout. */
+export function migrateSourceBindings(document: DashboardDocument, mappings: ReadonlyMap<string, DataBinding>,
+  policy?: DashboardPolicy): DashboardDocument {
+  const instances = document.instances.map(instance => {
+    const { sourceRef, ...rest } = instance
+    const binding = sourceRef === undefined ? undefined : mappings.get(sourceRef)
+    return binding === undefined ? instance : { ...rest, binding }
+  })
+  return parseDashboard({ ...document, instances }, policy)
 }
 
 export function createDashboard(id: string, title: string, instances: WidgetInstance[] = []): DashboardDocument {

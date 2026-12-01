@@ -1,6 +1,8 @@
 import { Copy, Download, LayoutGrid, Monitor, Pencil, Pin, Plus, Trash2, Upload } from 'lucide-react'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
+import { bindingAvailability, bindingKey, type BindingSource, type DataBinding } from '../../src/bindings.js'
+import { SourceCenter, type BindingEditorLabels, type BindingPreview } from '../../src/binding-editor.js'
 import React from 'react'
 import { cloneDashboard, createDashboard, createFixtureDashboard, createFixtureObservations, DashboardSurface, desktopRuntime, fixtureTemplates, layoutProfiles, parseDashboard,
   type DashboardDocument, type DesktopRuntime, type LayoutProfile, type Locale } from '../../src/index.js'
@@ -44,6 +46,29 @@ const playgroundMessages = localeBundle('dc.playground', { ...labels.en, system:
   'ja-JP': () => import('../../src/locales/ja-JP.js').then(module => module.playground),
 })
 
+const bindingCopy: Partial<Record<Locale, Partial<BindingEditorLabels>>> = {
+  'zh-CN': { source: '绑定数据源', entity: '实体', metric: '指标', select: '请选择', noBinding: '清除绑定',
+    range: '时间范围', aggregation: '聚合', refresh: '刷新', limit: '最多点数', default: '数据源默认',
+    manual: '手动', preview: '预览', pending: '读取中…', unavailable: '无法预览', available: '可用',
+    denied: '无访问权限', unknown: '未知指标', unsupported: '不支持', 'invalid-query': '不支持的查询',
+    fixture: '模拟数据', live: '实时数据源', observed: '已有观测', unobserved: '暂无观测' },
+  'zh-TW': { source: '繫結資料來源', entity: '實體', metric: '指標', select: '請選擇', noBinding: '清除繫結',
+    range: '時間範圍', aggregation: '彙總', refresh: '重新整理', limit: '最多點數', default: '來源預設',
+    manual: '手動', preview: '預覽', pending: '讀取中…', unavailable: '無法預覽', available: '可用',
+    denied: '無存取權限', unknown: '未知指標', unsupported: '不支援', 'invalid-query': '不支援的查詢',
+    fixture: '模擬資料', live: '即時資料來源', observed: '已有觀測', unobserved: '尚無觀測' },
+  'ja-JP': { source: 'データソース', entity: 'エンティティ', metric: '指標', select: '選択', noBinding: '割り当てを解除',
+    range: '期間', aggregation: '集計', refresh: '更新', limit: '最大データ点数', default: 'ソースの既定値',
+    manual: '手動', preview: 'プレビュー', pending: '読み込み中…', unavailable: 'プレビュー不可', available: '使用可能',
+    denied: 'アクセス権限なし', unknown: '不明な指標', unsupported: '未対応', 'invalid-query': '未対応のクエリ',
+    fixture: 'サンプルデータ', live: 'ライブデータ', observed: '観測済み', unobserved: '未観測' },
+}
+
+const installPage = /\/install\/(?:index\.html)?$/.test(location.pathname)
+if (installPage && location.protocol.startsWith('http') && 'serviceWorker' in navigator) {
+  void navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' }).catch(() => undefined)
+}
+
 interface Deck { pages: DashboardDocument[]; selected: string }
 function fresh(locale: Locale): Deck {
   return { selected: allowed(parameters.get('template'), fixtureTemplates) ?? 'operations', pages: fixtureTemplates.map((id) => createFixtureDashboard(id, locale)) }
@@ -83,6 +108,7 @@ function App() {
     return defaultAppearanceSettings({ theme, density })
   })
   const [studio, setStudio] = useState(false)
+  const [sourceCenter, showSourceCenter] = useState(false)
   const [preview, setPreview] = useState<StudioSelection>()
   const [windowAppearance, setWindowAppearance] = useState<AppearanceOverride>()
   const [deck, setDeck] = useState(() => restore(locale))
@@ -108,6 +134,27 @@ function App() {
     return candidate
   }, [locale])
   const sources = Object.keys(data).map((id) => ({ id, label: id }))
+  const availableBindings: BindingSource[] = useMemo(() => [{
+    id: 'playground', label: text.title, version: '1.0', provenance: 'fixture',
+    entities: [{ id: 'workspace', label: text.local, metrics: Object.entries(data).flatMap(([id, item]) =>
+      item?.model ? [{ id, label: item.model.kind === "metric" ? item.model.label ?? id : id,
+        capability: item.model.kind, supported: true, authorized: true, observed: true }] : []) }],
+  }], [data, text.title, text.local])
+  function fixtureObservation(binding: DataBinding) {
+    if (bindingAvailability(binding, availableBindings) !== 'available') return undefined
+    const item = data[binding.metric]
+    if (!item?.model) return undefined
+    return { ...item, sourceId: binding.sourceRef, quality: 'estimated' as const,
+      receivedAt: item.receivedAt ?? item.observedAt ?? '2024-01-01T00:00:00.000Z' }
+  }
+  const boundData = Object.fromEntries(active.instances.flatMap(({ binding }) =>
+    binding ? [[bindingKey(binding), fixtureObservation(binding)]] : []))
+  const previewBinding: BindingPreview = async (binding, signal) => {
+    signal.throwIfAborted()
+    const observation = fixtureObservation(binding)
+    if (!observation) throw new Error('Fixture read unavailable')
+    return { schemaVersion: 1, binding, provenance: 'fixture', sourceVersion: '1.0', observation }
+  }
 
   useEffect(() => {
     try { localStorage.setItem(storageKey, JSON.stringify(deck)) }
@@ -204,6 +251,12 @@ function App() {
           }}><option value="system">{text.system}</option>{supportedLocales.map(item =>
             <option value={item} key={item}>{localeDetails[item].name}</option>)}
             {testLocales.map(item => language === item && <option value={item} key={item}>{localeDetails[item].name}</option>)}</select></label>
+          {!native && !installPage && <a href="install/">{locale === "zh-CN" ? "安装应用" :
+            locale === "zh-TW" ? "安裝應用程式" : locale === "ja-JP" ? "アプリをインストール" : "Install app"}</a>}
+          <button type="button" aria-expanded={sourceCenter} onClick={() => showSourceCenter(!sourceCenter)}>
+            {locale === "zh-CN" ? "数据源中心" : locale === "zh-TW" ? "資料來源中心" :
+              locale === "ja-JP" ? "データソース一覧" : "Source Center"}
+          </button>
           <button type="button" aria-expanded={studio} onClick={() => { setStudio(!studio); setPreview(undefined) }}>{text.settings}</button>
           {native && <button aria-label={pinned ? text.unpin : text.pin} title={pinned ? text.unpin : text.pin} aria-pressed={pinned}
             onClick={() => native.setAlwaysOnTop(!pinned).then(() => setPinned(!pinned)).catch(() => setMessage(text.nativeFailed))}><Pin size={15} aria-hidden="true"/></button>}
@@ -240,7 +293,9 @@ function App() {
       {studio && <Suspense fallback={null}><ThemeStudio preset={appearanceFor(appearance, active.id, windowAppearance)} locale={locale}
         packs={appearance.packs} presets={appearance.presets} onApply={changeAppearance}
         onSavePreset={selection => changeAppearance(selection, true)} onPreview={setPreview}/></Suspense>}
-      <DashboardSurface dashboard={active} onChange={update} dataBySource={data} locale={locale} theme={theme} appearance={prefer} themePacks={packs}
+      {sourceCenter && <SourceCenter sources={availableBindings} labels={bindingCopy[locale]}/>}
+      <DashboardSurface bindingSources={availableBindings} bindingLabels={bindingCopy[locale]}
+        dataByBinding={boundData} previewBinding={previewBinding} dashboard={active} onChange={update} dataBySource={data} locale={locale} theme={theme} appearance={prefer} themePacks={packs}
         profile={forcedProfile} availableSources={sources}/>
       <footer className="dc-app-footer"><Monitor size={14} aria-hidden="true"/>{native ? text.native : text.local}</footer>
     </div>

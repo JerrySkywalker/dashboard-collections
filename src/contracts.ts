@@ -1,5 +1,6 @@
 /** Shared contracts. These types are transport-neutral and use JSON-compatible values. */
 import type { Locale } from './i18n.js'
+import type { DataBinding } from './bindings.js'
 export type { Locale } from './i18n.js'
 
 export const layoutProfiles = ['ultrawide', 'landscape', 'portrait', 'compact'] as const
@@ -24,6 +25,7 @@ export interface WidgetInstance {
   type: string
   title: string
   sourceRef?: string
+  binding?: DataBinding
   settings?: Record<string, WidgetSetting>
   locked?: boolean
   group?: string
