@@ -1,6 +1,6 @@
 {
   "name": "@dashboard-collections/framework",
-  "version": "0.3.0-rc.1",
+  "version": "0.3.0-rc.2",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -10,7 +10,20 @@
     "LICENSE",
     "README.md",
     "README.zh-CN.md",
-    "NOTICE.md"
+    "NOTICE.md",
+    "docs/README.md",
+    "docs/contracts.md",
+    "docs/desktop-build.md",
+    "docs/locales.md",
+    "docs/terminology.md",
+    "docs/theme-packs.md",
+    "docs/design/branding.md",
+    "docs/assets/brand/dashboard-collections-logo.svg",
+    "docs/assets/brand/dashboard-collections-mark.svg",
+    "docs/assets/brand/dashboard-collections-mark-monochrome.svg",
+    "docs/assets/brand/dashboard-collections-logo-render-evidence.html",
+    "docs/assets/screenshots/playground-en.png",
+    "docs/assets/screenshots/playground-zh-CN.png"
   ],
   "packageManager": "pnpm@11.25.0",
   "engines": {

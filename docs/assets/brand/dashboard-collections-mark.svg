@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title desc">
+  <title id="title">Dashboard Collections mark</title>
+  <desc id="desc">An asymmetric set of three modular dashboard cards.</desc>
+  <rect x="5" y="5" width="54" height="54" rx="11" fill="#212356" stroke="#747DD7" stroke-width="2.6"/>
+  <path fill="#B4B9FF" d="M16 17h13v30H16z"/>
+  <path fill="#F1F2FF" d="M34 17h14v12H34zm0 17h14v13H34z"/>
+</svg>

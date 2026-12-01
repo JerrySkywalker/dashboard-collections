@@ -1,6 +1,6 @@
 # Public contracts
 
-The source candidate identifies itself as `@dashboard-collections/framework@0.3.0-rc.1`. Import browser-safe widget and layout APIs from the package root, the stylesheet from `/styles.css`, and optional source registry/query and adapter functions from `/data` and `/integrations`. The explicit `/server` entry has a Node-only export condition. Trusted hosts own endpoint configuration, DNS/egress, permission scopes and credential resolution.
+The source candidate identifies itself as `@dashboard-collections/framework@0.3.0-rc.2`. Import browser-safe widget and layout APIs from the package root, the stylesheet from `/styles.css`, and optional source registry/query and adapter functions from `/data` and `/integrations`. The explicit `/server` entry has a Node-only export condition. Trusted hosts own endpoint configuration, DNS/egress, permission scopes and credential resolution.
 
 Use the /bindings export to parse a version 1 binding. A binding identifies a source, an entity, and a measurement by registered IDs.
 The host supplies a subject-scoped registry with supported, authorized, and observed capabilities. Query options are bounded and declarative.
