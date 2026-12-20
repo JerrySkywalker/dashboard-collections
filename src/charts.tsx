@@ -190,13 +190,14 @@ export function TimeSeriesChart({
       },
       xAxis: {
         type: 'time',
+        splitNumber: 4,
         axisLine: { lineStyle: { color: 'var(--dc-border, #30343c)' } },
-        axisLabel: { color: 'var(--dc-muted, #a3a9b6)', fontSize: 11 },
+        axisLabel: { color: 'var(--dc-muted, #a3a9b6)', fontSize: 11, hideOverlap: true, margin: 10 },
         splitLine: { show: false },
       },
       yAxis: units.map((unit, idx) => ({
         type: 'value' as const,
-        name: unit,
+        name: unit === 'bytes/s' ? 'B/s' : unit === 'bits/s' ? 'bit/s' : unit,
         position: idx === 0 ? ('left' as const) : ('right' as const),
         nameTextStyle: { color: 'var(--dc-muted, #a3a9b6)', fontSize: 11 },
         axisLabel: {
@@ -206,18 +207,24 @@ export function TimeSeriesChart({
         },
         splitLine: { lineStyle: { color: 'var(--dc-chart-grid, #30343c)', opacity: 0.45 } },
       })),
-      series: visible.map((s) => ({
-        id: s.id,
-        name: `${s.label} (${s.unit})`,
-        type: 'line' as const,
-        yAxisIndex: s.yAxisIndex,
-        showSymbol: false,
-        connectNulls: false,
-        smooth: false,
-        lineStyle: { width: 2, color: s.color },
-        itemStyle: { color: s.color },
-        data: s.sampled.map((pt) => [pt.ts, pt.value]),
-      })),
+      series: visible.map((s) => {
+        const nonNullCount = s.sampled.filter((pt) => pt.value !== null).length
+        return {
+          id: s.id,
+          name: `${s.label} (${s.unit === 'bytes/s' ? 'B/s' : s.unit === 'bits/s' ? 'bit/s' : s.unit})`,
+          type: 'line' as const,
+          yAxisIndex: s.yAxisIndex,
+          showSymbol: nonNullCount <= 3,
+          symbol: 'circle',
+          symbolSize: 8,
+          connectNulls: false,
+          smooth: false,
+          lineStyle: { width: 2, color: s.color },
+          itemStyle: { color: s.color },
+          areaStyle: { opacity: 0.08 },
+          data: s.sampled.map((pt) => [pt.ts, pt.value]),
+        }
+      }),
     }
   }, [prepared, hiddenIds, units, locale, motion])
 
