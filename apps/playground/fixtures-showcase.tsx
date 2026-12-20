@@ -13,7 +13,8 @@ import {
   EventTimeline,
   useLiveDataSource,
 } from '../../src/observability.js'
-import { HudFrame, SegmentedGauge, TechGridBackdrop, TelemetryReadout } from '../../src/hud.js'
+import { HudFrame, SegmentedGauge, SignalPulse, TechGridBackdrop, TelemetryReadout } from '../../src/hud.js'
+import { QRDisplay, SecretReveal, Wizard } from '../../src/delivery.js'
 import type { SkinShellKind } from '../../src/motion.js'
 
 const BASE_TS = 1_766_200_000_000
@@ -121,7 +122,7 @@ function createSyntheticSseFetch(
 }
 
 export function FixturesShowcase({ onBack }: { onBack?: () => void }) {
-  const [tab, setTab] = useState<'service' | 'dag' | 'mesh' | 'sse'>('service')
+  const [tab, setTab] = useState<'service' | 'dag' | 'mesh' | 'sse' | 'delivery' | 'thermal'>('service')
   const [shellLayout, setShellLayout] = useState<SkinShellKind>('sidebar')
   const [motion, setMotion] = useState<'standard' | 'off'>('standard')
   const [collapsed, setCollapsed] = useState(false)
@@ -129,6 +130,8 @@ export function FixturesShowcase({ onBack }: { onBack?: () => void }) {
   const [range, setRange] = useState('1h')
   const [modalOpen, setModalOpen] = useState(false)
   const [acked, setAcked] = useState<Set<string>>(() => new Set())
+  const [revealedToken, setRevealedToken] = useState<string | null>(null)
+  const [wizardStep, setWizardStep] = useState(0)
 
   const liveSource = useMemo(
     () =>
@@ -194,16 +197,18 @@ export function FixturesShowcase({ onBack }: { onBack?: () => void }) {
       motion={motion}
       sidebarCollapsed={collapsed}
       onSidebarCollapsedChange={setCollapsed}
-      brand={<strong>Framework 0.4 Fixtures</strong>}
+      brand={<strong>Framework 0.5 Fixtures</strong>}
       navItems={[
         { id: 'service', label: 'Service Monitor', icon: <Cpu size={16} />, group: 'non-ftl' },
         { id: 'dag', label: 'Task Workflow DAG', icon: <GitBranch size={16} />, group: 'non-ftl' },
         { id: 'mesh', label: 'Generic Mesh HUD', icon: <Network size={16} />, group: 'generic' },
         { id: 'sse', label: 'Live SSE Streams', icon: <Activity size={16} />, group: 'non-ftl' },
+        { id: 'thermal', label: '24h Thermal Cluster', icon: <Cpu size={16} />, group: 'non-ftl' },
+        { id: 'delivery', label: 'Secret & QR Delivery', icon: <ShieldCheck size={16} />, group: 'generic' },
       ]}
-      navGroupLabels={{ 'non-ftl': 'Non-Domain Fixtures', generic: 'Topology & HUD' }}
+      navGroupLabels={{ 'non-ftl': 'Non-Domain Fixtures', generic: 'Topology & Delivery' }}
       activeNavId={tab}
-      onSelectNav={(id) => setTab(id as 'service' | 'dag' | 'mesh' | 'sse')}
+      onSelectNav={(id) => setTab(id as 'service' | 'dag' | 'mesh' | 'sse' | 'delivery' | 'thermal')}
       headerActions={
         <>
           <select
@@ -422,6 +427,77 @@ export function FixturesShowcase({ onBack }: { onBack?: () => void }) {
             </DetailGrid>
           </HudFrame>
         </>
+      )}
+
+      {tab === 'thermal' && (
+        <HudFrame
+          title="Fixture 6: 24h Rack Thermal & Power Envelope (Non-FTL)"
+          subtitle="Full 24h window with explicit missing outage gap & peak preservation"
+          status="healthy"
+          statusLabel="Measured"
+        >
+          <DetailGrid columns={3}>
+            <SignalPulse label="Rack-A Telemetry Bus" rate={48.2} valueText="48.2 W/m²" motion={motion} />
+            <SignalPulse label="Standby Sensor Bus" rate={0} inactiveLabel="Idle (0 Hz)" motion={motion} />
+            <SegmentedGauge label="Thermal Envelope" ratio={0.62} valueText="37.2 / 60°C" status="healthy" />
+          </DetailGrid>
+          <TimeSeriesChart
+            title="24h Sensor Cluster (Gap-Preserving)"
+            fromTs={BASE_TS}
+            toTs={BASE_TS + 86_400_000}
+            coverageText="Coverage 91.7% (22/24h)"
+            downsampledNotice="Downsampled 15m (peak-preserving)"
+            motion={motion}
+            series={[
+              {
+                id: 'rack-a-temp',
+                label: 'Rack A Intake',
+                unit: '°C',
+                points: Array.from({ length: 96 }, (_, i) => ({
+                  ts: BASE_TS + i * 900_000,
+                  value: i >= 40 && i <= 47 ? null : Number((26 + Math.sin(i / 8) * 6 + (i === 72 ? 12 : 0)).toFixed(1)),
+                })),
+              },
+            ]}
+          />
+        </HudFrame>
+      )}
+
+      {tab === 'delivery' && (
+        <HudFrame
+          title="Fixture 7: Generic Ephemeral Provisioning Delivery (Non-FTL)"
+          subtitle="Masked SecretReveal + Local ISO/IEC 18004 QRDisplay (quiet zone >= 4) + Wizard"
+          status="info"
+          statusLabel="Local Only"
+        >
+          <SecretReveal
+            label="Sample Ephemeral Provisioning URI"
+            value={revealedToken}
+            scopeKey={tab}
+            autoClearSec={60}
+            onReveal={() => setRevealedToken('https://fixture.example.invalid/provision/demo-ephemeral-008c')}
+            onClear={() => setRevealedToken(null)}
+            warningNotice="Demo fixture value only. Auto-clears on blur, tab switch, or 60s timeout."
+          />
+          {revealedToken && (
+            <QRDisplay
+              value={revealedToken}
+              quietZone={4}
+              label="Sample provisioning QR code"
+              notice="Rendered locally via pure SVG/Canvas with 4-module quiet zone (zero network)."
+            />
+          )}
+          <Wizard
+            activeIndex={wizardStep}
+            onStepChange={setWizardStep}
+            onFinish={() => setWizardStep(0)}
+            steps={[
+              { id: 'select', title: 'Select Target', content: <p className="dc-muted">Choose an existing workstation or create a new profile.</p> },
+              { id: 'confirm', title: 'Review Scope', content: <p className="dc-muted">Draft state persists safely when stepping back.</p> },
+              { id: 'deliver', title: 'Deliver Locally', content: <p className="dc-muted">Reveal or scan QR locally without storing secrets in browser storage.</p> },
+            ]}
+          />
+        </HudFrame>
       )}
 
       <Modal

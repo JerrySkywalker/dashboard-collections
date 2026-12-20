@@ -23,6 +23,9 @@ export interface DataTableProps<T> {
   searchPlaceholder?: string
   searchAccessor?: (row: T) => string
   filterLabel?: string
+  allFilterLabel?: string
+  prevLabel?: string
+  nextLabel?: string
   filterOptions?: readonly DataTableFilterOption[]
   filterAccessor?: (row: T) => string
   pageSize?: number
@@ -46,6 +49,9 @@ export function DataTable<T>({
   searchPlaceholder = 'Search…',
   searchAccessor,
   filterLabel,
+  allFilterLabel = 'All',
+  prevLabel = 'Prev',
+  nextLabel = 'Next',
   filterOptions,
   filterAccessor,
   pageSize = 25,
@@ -164,7 +170,7 @@ export function DataTable<T>({
                 aria-label={filterLabel ?? 'Filter'}
                 onChange={(e) => { setFilterVal(e.target.value); setPage(0) }}
               >
-                <option value="__all__">All</option>
+                <option value="__all__">{allFilterLabel}</option>
                 {filterOptions.map((opt) => (
                   <option key={opt.value} value={opt.value}>{opt.label}</option>
                 ))}
@@ -266,7 +272,7 @@ export function DataTable<T>({
               disabled={safePage === 0}
               onClick={() => setPage((p) => Math.max(0, p - 1))}
             >
-              Prev
+              {prevLabel}
             </button>
             <button
               type="button"
@@ -274,7 +280,7 @@ export function DataTable<T>({
               disabled={safePage >= pageCount - 1}
               onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))}
             >
-              Next
+              {nextLabel}
             </button>
           </div>
         </div>

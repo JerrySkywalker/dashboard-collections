@@ -1,12 +1,14 @@
 /* Theme and density variables flow into cards, controls, and dialogs. */
-:where(.dc-surface, .dc-app) {
+:where(:root, .dc-surface, .dc-app, .dc-app-shell) {
   --dc-canvas: #101114;
+  --dc-surface: #15171c;
   --dc-panel: #181a1f;
   --dc-elevated: #202329;
   --dc-border: #30343c;
-  --dc-control-border: #737e90;
+  --dc-border-strong: #464c58;
+  --dc-control-border: #636e82;
   --dc-text: #e4e7ec;
-  --dc-muted: #a3a9b6;
+  --dc-muted: #9aa3b2;
   --dc-accent: #8c9eff;
   --dc-accent-ink: #101735;
   --dc-focus: var(--dc-accent);
@@ -16,40 +18,49 @@
   --dc-scrollbar: var(--dc-control-border);
   --dc-overlay: #05060a;
   --dc-shadow-opacity: .45;
-  --dc-motion-duration: 120ms;
+  --dc-motion-duration: 140ms;
   --dc-success: #52c7a5;
   --dc-blue: #7cc8ef;
   --dc-violet: #b7a0ef;
   --dc-warning: #e9c46a;
   --dc-critical: #ef777e;
+  --dc-danger: var(--dc-critical);
   --dc-radius: 8px;
   --dc-spacing: 12px;
   --dc-font: Inter, "Noto Sans SC", "Segoe UI", system-ui, sans-serif;
   color-scheme: dark;
   color: var(--dc-text);
-  font: 400 14px / 1.5 var(--dc-font);
+  font: 400 14px / 1.45 var(--dc-font);
 }
 
-:where(.dc-surface, .dc-app)[data-theme="amoled"] {
-  --dc-canvas: #000;
-  --dc-panel: #090909;
-  --dc-elevated: #16171a;
-  --dc-border: #292d36;
+:where(:root, .dc-surface, .dc-app, .dc-app-shell)[data-theme="amoled"],
+:where(:root, .dc-surface, .dc-app, .dc-app-shell)[data-theme="oled"] {
+  --dc-canvas: #000000;
+  --dc-surface: #050507;
+  --dc-panel: #090a0d;
+  --dc-elevated: #14161b;
+  --dc-border: #282c36;
+  --dc-border-strong: #3e4554;
 }
-:where(.dc-surface, .dc-app)[data-theme="light"] {
+:where(:root, .dc-surface, .dc-app, .dc-app-shell)[data-theme="light"] {
   color-scheme: light;
-  --dc-canvas: #eef0f5;
-  --dc-panel: #fff;
-  --dc-elevated: #f2f4f9;
-  --dc-border: #cdd3df;
-  --dc-text: #172131;
-  --dc-muted: #4c5870;
-  --dc-accent: #3a51ba;
-  --dc-success: #17674f;
+  --dc-canvas: #eef1f6;
+  --dc-surface: #f7f9fc;
+  --dc-panel: #ffffff;
+  --dc-elevated: #f1f4f9;
+  --dc-border: #ccd3e0;
+  --dc-border-strong: #9faac0;
+  --dc-control-border: #8a96ad;
+  --dc-text: #151e2e;
+  --dc-muted: #4b576d;
+  --dc-accent: #364fc7;
+  --dc-accent-ink: #ffffff;
+  --dc-success: #136f53;
   --dc-blue: #085981;
   --dc-violet: #6242a0;
-  --dc-warning: #775508;
-  --dc-critical: #a9273a;
+  --dc-warning: #8a5a00;
+  --dc-critical: #b42336;
+  --dc-danger: var(--dc-critical);
 }
 @media (prefers-color-scheme: light) {
   :where(.dc-surface, .dc-app)[data-theme="system"] {

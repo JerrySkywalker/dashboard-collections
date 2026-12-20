@@ -143,3 +143,38 @@ export function TechGridBackdrop({ children, subtle = true }: { children: ReactN
     </div>
   )
 }
+
+export interface SignalPulseProps {
+  label: string
+  /** Strictly > 0 activates data-driven pulse (when motion !== 'off'). Zero/null/undefined stays static. */
+  rate: number | null | undefined
+  valueText?: string
+  direction?: 'up' | 'down' | 'bidi'
+  motion?: 'off' | 'standard'
+  inactiveLabel?: string
+}
+
+export function SignalPulse({
+  label,
+  rate,
+  valueText,
+  direction = 'bidi',
+  motion = 'standard',
+  inactiveLabel = 'Idle',
+}: SignalPulseProps) {
+  const active = typeof rate === 'number' && Number.isFinite(rate) && rate > 0
+  const arrow = direction === 'up' ? '↑' : direction === 'down' ? '↓' : '⇅'
+  return (
+    <div
+      className={[
+        'dc-signal-pulse',
+        active && motion !== 'off' ? 'dc-signal-pulse-active' : '',
+      ].filter(Boolean).join(' ')}
+      data-signal-active={active ? 'true' : 'false'}
+    >
+      <span className="dc-signal-dot" aria-hidden="true" />
+      <span className="dc-muted">{label}</span>
+      <strong>{active ? `${arrow} ${valueText ?? rate}` : inactiveLabel}</strong>
+    </div>
+  )
+}
