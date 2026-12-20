@@ -9,7 +9,9 @@ import { cloneDashboard, createDashboard, createFixtureDashboard, createFixtureO
 import 'react-grid-layout/css/styles.css'
 import '../../src/styles.css'
 import '../../src/widgets.css'
+import '../../src/ux-modules.css'
 import './playground.css'
+import { FixturesShowcase } from './fixtures-showcase.js'
 import { localeBundle, localeDetails, supportedLocales, testLocales, type LocalePreference } from '../../src/i18n.js'
 import { useLocaleMessages, usePreferredLocale } from '../../src/i18n-react.js'
 import { appearanceFor, appearanceOverride, defaultAppearanceSettings, parseAppearanceSettings } from '../../src/preferences.js'
@@ -108,6 +110,7 @@ function App() {
     return defaultAppearanceSettings({ theme, density })
   })
   const [studio, setStudio] = useState(false)
+  const [showcase, setShowcase] = useState(() => parameters.get('showcase') === '1')
   const [sourceCenter, showSourceCenter] = useState(false)
   const [preview, setPreview] = useState<StudioSelection>()
   const [windowAppearance, setWindowAppearance] = useState<AppearanceOverride>()
@@ -238,6 +241,10 @@ function App() {
     selectAction(null)
   }
 
+  if (showcase) {
+    return <FixturesShowcase onBack={() => setShowcase(false)} />
+  }
+
   return <main className="dc-app" style={resolved.css as CSSProperties} data-theme={theme}
     data-appearance-mode={resolved.mode} data-testid="playground" data-fixture="synthetic">
     <div className="dc-app-frame">
@@ -253,6 +260,9 @@ function App() {
             {testLocales.map(item => language === item && <option value={item} key={item}>{localeDetails[item].name}</option>)}</select></label>
           {!native && !installPage && <a href="install/">{locale === "zh-CN" ? "安装应用" :
             locale === "zh-TW" ? "安裝應用程式" : locale === "ja-JP" ? "アプリをインストール" : "Install app"}</a>}
+          <button type="button" onClick={() => setShowcase(true)}>
+            {locale === "zh-CN" ? "0.4 通用组件示例" : "0.4 Fixtures"}
+          </button>
           <button type="button" aria-expanded={sourceCenter} onClick={() => showSourceCenter(!sourceCenter)}>
             {locale === "zh-CN" ? "数据源中心" : locale === "zh-TW" ? "資料來源中心" :
               locale === "ja-JP" ? "データソース一覧" : "Source Center"}
