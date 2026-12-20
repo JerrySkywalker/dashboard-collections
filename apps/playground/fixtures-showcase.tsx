@@ -8,6 +8,7 @@ import { GraphView, type GraphEdge, type GraphNode } from '../../src/graph.js'
 import {
   AlertList,
   createFixtureLiveDataSource,
+  createSseLiveDataSource,
   DiagnosticsPanel,
   EventTimeline,
   useLiveDataSource,
@@ -74,8 +75,53 @@ const MESH_EDGES: readonly GraphEdge[] = [
   { id: 'm4', from: 'worker-2', to: 'archive-s', status: 'warning', kind: 'dashed', label: 'delayed' },
 ]
 
+function createSyntheticSseFetch(
+  chunks: readonly string[],
+  intervalMs: number,
+  options?: { failStatus?: number },
+): typeof fetch {
+  return (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    if (options?.failStatus) {
+      return new Response('unauthorized', { status: options.failStatus })
+    }
+    const encoder = new TextEncoder()
+    let index = 0
+    let timer: ReturnType<typeof setInterval> | null = null
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const pushNext = () => {
+          if (init?.signal?.aborted) {
+            if (timer !== null) clearInterval(timer)
+            return
+          }
+          const frame = chunks[index % chunks.length]!
+          index += 1
+          controller.enqueue(encoder.encode(frame))
+        }
+        pushNext()
+        timer = setInterval(pushNext, intervalMs)
+        init?.signal?.addEventListener('abort', () => {
+          if (timer !== null) clearInterval(timer)
+          try {
+            controller.close()
+          } catch {
+            // already closed
+          }
+        })
+      },
+      cancel() {
+        if (timer !== null) clearInterval(timer)
+      },
+    })
+    return new Response(stream, {
+      status: 200,
+      headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' },
+    })
+  }) as typeof fetch
+}
+
 export function FixturesShowcase({ onBack }: { onBack?: () => void }) {
-  const [tab, setTab] = useState<'service' | 'dag' | 'mesh'>('service')
+  const [tab, setTab] = useState<'service' | 'dag' | 'mesh' | 'sse'>('service')
   const [shellLayout, setShellLayout] = useState<SkinShellKind>('sidebar')
   const [motion, setMotion] = useState<'standard' | 'off'>('standard')
   const [collapsed, setCollapsed] = useState(false)
@@ -96,6 +142,52 @@ export function FixturesShowcase({ onBack }: { onBack?: () => void }) {
   )
   const liveSnap = useLiveDataSource(liveSource, true)
 
+  // Two independent non-FTL SSE fixtures powered by createSseLiveDataSource
+  const buildQueueSse = useMemo(
+    () =>
+      createSseLiveDataSource<{ queued: number; running: number; lastJob: string }, { queued?: number; running?: number; lastJob?: string }>({
+        url: '/fixture/sse/build-queue',
+        fetchImpl: createSyntheticSseFetch(
+          [
+            'id: bq-1:1\nevent: snapshot\ndata: {"queued":4,"running":2,"lastJob":"pkg-linux-x64"}\n\n',
+            'id: bq-1:2\nevent: delta\ndata: {"queued":3,"running":3,"lastJob":"pkg-arm64"}\n\n',
+            ': keepalive\n\n',
+            'id: bq-1:3\nevent: operation_status\ndata: {"queued":2,"running":2,"lastJob":"test-matrix-ok"}\n\n',
+          ],
+          1500,
+        ),
+        applyEvent: (cur, _ev, payload) => ({
+          queued: payload.queued ?? cur?.queued ?? 0,
+          running: payload.running ?? cur?.running ?? 0,
+          lastJob: payload.lastJob ?? cur?.lastJob ?? 'idle',
+        }),
+      }),
+    [],
+  )
+  const buildQueueSnap = useLiveDataSource(buildQueueSse, tab === 'sse')
+
+  const sensorSse = useMemo(
+    () =>
+      createSseLiveDataSource<{ tempC: number; rpm: number; alertText: string | null }, { tempC?: number; rpm?: number; alertText?: string }>({
+        url: '/fixture/sse/rack-sensors',
+        fetchImpl: createSyntheticSseFetch(
+          [
+            'id: rs-9:1\nevent: snapshot\ndata: {"tempC":36.4,"rpm":2450}\n\n',
+            'id: rs-9:2\nevent: delta\ndata: {"tempC":37.1,"rpm":2510}\n\n',
+            'id: rs-9:3\nevent: alert\ndata: {"tempC":38.2,"rpm":2680,"alertText":"Intake thermal rise +1.8C"}\n\n',
+          ],
+          1800,
+        ),
+        applyEvent: (cur, _ev, payload) => ({
+          tempC: payload.tempC ?? cur?.tempC ?? 0,
+          rpm: payload.rpm ?? cur?.rpm ?? 0,
+          alertText: payload.alertText ?? cur?.alertText ?? null,
+        }),
+      }),
+    [],
+  )
+  const sensorSnap = useLiveDataSource(sensorSse, tab === 'sse')
+
   return (
     <AppShell
       layout={shellLayout}
@@ -107,10 +199,11 @@ export function FixturesShowcase({ onBack }: { onBack?: () => void }) {
         { id: 'service', label: 'Service Monitor', icon: <Cpu size={16} />, group: 'non-ftl' },
         { id: 'dag', label: 'Task Workflow DAG', icon: <GitBranch size={16} />, group: 'non-ftl' },
         { id: 'mesh', label: 'Generic Mesh HUD', icon: <Network size={16} />, group: 'generic' },
+        { id: 'sse', label: 'Live SSE Streams', icon: <Activity size={16} />, group: 'non-ftl' },
       ]}
       navGroupLabels={{ 'non-ftl': 'Non-Domain Fixtures', generic: 'Topology & HUD' }}
       activeNavId={tab}
-      onSelectNav={(id) => setTab(id as 'service' | 'dag' | 'mesh')}
+      onSelectNav={(id) => setTab(id as 'service' | 'dag' | 'mesh' | 'sse')}
       headerActions={
         <>
           <select
@@ -275,6 +368,60 @@ export function FixturesShowcase({ onBack }: { onBack?: () => void }) {
             ]}
           />
         </TechGridBackdrop>
+      )}
+
+      {tab === 'sse' && (
+        <>
+          <HudFrame
+            title="Fixture 1: CI Build Queue SSE Stream (Non-FTL)"
+            subtitle={`Cursor: ${buildQueueSnap.cursor ?? 'connecting'} · State: ${buildQueueSnap.connectionState}`}
+            status={buildQueueSnap.connectionState === 'live' ? 'healthy' : 'stale'}
+            statusLabel={buildQueueSnap.connectionState}
+          >
+            <DetailGrid columns={3}>
+              <MetricCard
+                label="Queued Builds"
+                value={buildQueueSnap.data?.queued ?? null}
+                unit="jobs"
+                status={buildQueueSnap.connectionState === 'live' ? 'healthy' : 'stale'}
+                statusLabel={buildQueueSnap.connectionState}
+                source="sse://fixture/build-queue"
+              />
+              <MetricCard
+                label="Running Workers"
+                value={buildQueueSnap.data?.running ?? null}
+                unit="workers"
+                status="healthy"
+                statusLabel="Measured"
+                source="sse://fixture/build-queue"
+              />
+              <MetricCard
+                label="Latest Completed Stage"
+                value={buildQueueSnap.data?.lastJob ?? null}
+                status="info"
+                statusLabel="operation_status"
+                source="sse://fixture/build-queue"
+              />
+            </DetailGrid>
+          </HudFrame>
+          <HudFrame
+            title="Fixture 2: Rack Thermal Sensor SSE Stream (Non-FTL)"
+            subtitle={`Cursor: ${sensorSnap.cursor ?? 'connecting'} · State: ${sensorSnap.connectionState}`}
+            status={sensorSnap.data?.alertText ? 'warning' : 'healthy'}
+            statusLabel={sensorSnap.connectionState}
+          >
+            <DetailGrid columns={3}>
+              <TelemetryReadout label="Rack Intake" value={sensorSnap.data?.tempC ?? null} unit="°C" meta="SSE Live" />
+              <TelemetryReadout label="Fan Speed" value={sensorSnap.data?.rpm ?? null} unit="RPM" meta="SSE Live" />
+              <SegmentedGauge
+                label="Thermal Headroom"
+                ratio={sensorSnap.data ? Math.min(1, sensorSnap.data.tempC / 60) : null}
+                valueText={sensorSnap.data ? `${sensorSnap.data.tempC.toFixed(1)} / 60°C` : '—'}
+                status={sensorSnap.data?.alertText ? 'warning' : 'healthy'}
+              />
+            </DetailGrid>
+          </HudFrame>
+        </>
       )}
 
       <Modal

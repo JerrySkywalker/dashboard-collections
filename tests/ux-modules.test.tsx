@@ -15,8 +15,10 @@ import { computeGraphLayout, GraphView } from '../src/graph.js'
 import {
   AlertList,
   createFixtureLiveDataSource,
+  createSseLiveDataSource,
   DiagnosticsPanel,
   EventTimeline,
+  SseLineParser,
 } from '../src/observability.js'
 import { HudFrame, SegmentedGauge, TelemetryReadout } from '../src/hud.js'
 
@@ -232,4 +234,99 @@ test('AppShell, DataTable, Overlays, Observability, and HUD render cleanly via S
   assert.match(html, /data-motion="off"/)
   assert.match(html, /Read-only/)
   assert.match(html, /store_ok/)
+})
+
+test('SseLineParser handles CRLF, multiline data, retry, and keepalive comments', () => {
+  const parser = new SseLineParser()
+  const events = parser.feed(
+    'id: ep1:1\r\nevent: snapshot\r\nretry: 2500\r\ndata: {"v":\r\ndata: 42}\r\n\r\n: keepalive\n\n',
+  )
+  assert.equal(events.length, 2)
+  assert.equal(events[0]?.event, 'snapshot')
+  assert.equal(events[0]?.id, 'ep1:1')
+  assert.equal(events[0]?.retryMs, 2500)
+  assert.equal(events[0]?.data, '{"v":\n42}')
+  assert.equal(events[1]?.commentOnly, true)
+})
+
+test('createSseLiveDataSource supports snapshot, delta, Last-Event-ID resume, resync_required, and 401 stop', async () => {
+  const seenHeaders: Array<string | null> = []
+  let callCount = 0
+  let resyncReason = ''
+  let unauthStatus = 0
+
+  const encoder = new TextEncoder()
+  const mockFetch = (async (_url: RequestInfo | URL, init?: RequestInit) => {
+    const hdrs = (init?.headers ?? {}) as Record<string, string>
+    seenHeaders.push(hdrs['Last-Event-ID'] ?? null)
+    callCount += 1
+
+    if (callCount === 1) {
+      const payload =
+        'id: e1:1\nevent: snapshot\ndata: {"n":10}\n\n' +
+        'id: e1:2\nevent: delta\ndata: {"inc":5}\n\n' +
+        ': keepalive\n\n'
+      return new Response(
+        new ReadableStream({
+          start(c) {
+            c.enqueue(encoder.encode(payload))
+            c.close()
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'text/event-stream' } },
+      )
+    }
+
+    if (callCount === 2) {
+      const payload =
+        'event: resync_required\ndata: {"reason":"backpressure_overflow","dropped":3}\n\n'
+      return new Response(
+        new ReadableStream({
+          start(c) {
+            c.enqueue(encoder.encode(payload))
+            c.close()
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'text/event-stream' } },
+      )
+    }
+
+    return new Response('unauthorized', { status: 401 })
+  }) as typeof fetch
+
+  const src = createSseLiveDataSource<{ n: number }, { n?: number; inc?: number }>({
+    url: '/api/v1/events/stream',
+    baseRetryMs: 100,
+    maxRetryMs: 200,
+    staleAfterMs: 0,
+    fetchImpl: mockFetch,
+    onResyncRequired: (r) => {
+      resyncReason = r
+    },
+    onUnauthorized: (s) => {
+      unauthStatus = s
+    },
+    applyEvent: (cur, ev, p) => {
+      if (ev === 'snapshot' && typeof p.n === 'number') return { n: p.n }
+      if (ev === 'delta' && cur && typeof p.inc === 'number') return { n: cur.n + p.inc }
+      return cur
+    },
+  })
+
+  src.connect()
+  for (let i = 0; i < 40; i += 1) {
+    if (src.getSnapshot().connectionState === 'unauthorized') break
+    await new Promise((r) => setTimeout(r, 30))
+  }
+
+  const snap = src.getSnapshot()
+  assert.equal(snap.connectionState, 'unauthorized')
+  assert.equal(unauthStatus, 401)
+  assert.equal(snap.data?.n, 15)
+  assert.equal(resyncReason, 'backpressure_overflow')
+  assert.equal(snap.backpressureDropped, 3)
+  assert.equal(seenHeaders[0], null)
+  assert.equal(seenHeaders[1], 'e1:2', 'reconnect must send Last-Event-ID cursor')
+  assert.equal(seenHeaders[2], null, 'resync_required must clear stale cursor before reconnect')
+  src.disconnect()
 })
