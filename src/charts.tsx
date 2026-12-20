@@ -120,6 +120,11 @@ export interface TimeSeriesChartProps {
   onSelectRange?: (id: string) => void
   maxPoints?: number
   height?: number
+  /** Optional explicit full-window x-axis bounds (Unix ms) so sparse series never collapse the axis. */
+  fromTs?: number
+  toTs?: number
+  coverageText?: string
+  downsampledNotice?: string
   locale?: string
   motion?: 'off' | 'standard'
   badge?: { status: SemanticStatus; label: string }
@@ -139,6 +144,10 @@ export function TimeSeriesChart({
   onSelectRange,
   maxPoints = 360,
   height = 240,
+  fromTs,
+  toTs,
+  coverageText,
+  downsampledNotice,
   locale = 'en',
   motion = 'standard',
   badge,
@@ -190,6 +199,8 @@ export function TimeSeriesChart({
       },
       xAxis: {
         type: 'time',
+        min: fromTs,
+        max: toTs,
         splitNumber: 4,
         axisLine: { lineStyle: { color: 'var(--dc-border, #30343c)' } },
         axisLabel: { color: 'var(--dc-muted, #a3a9b6)', fontSize: 11, hideOverlap: true, margin: 10 },
@@ -226,7 +237,7 @@ export function TimeSeriesChart({
         }
       }),
     }
-  }, [prepared, hiddenIds, units, locale, motion])
+  }, [prepared, hiddenIds, units, locale, motion, fromTs, toTs])
 
   useEffect(() => {
     const el = containerRef.current
@@ -272,6 +283,8 @@ export function TimeSeriesChart({
         <div className="dc-ts-title-group">
           {title && <h3>{title}</h3>}
           {badge && <StatusBadge status={badge.status} label={badge.label} />}
+          {coverageText && <span className="dc-muted">{coverageText}</span>}
+          {downsampledNotice && <StatusBadge status="info" label={downsampledNotice} />}
           {demoNotice && <span className="dc-demo-pill">{demoNotice}</span>}
         </div>
         <div className="dc-ts-controls">

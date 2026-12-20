@@ -278,10 +278,41 @@ export function GraphView({
   const [zoom, setZoom] = useState(1)
   const [listMode, setListMode] = useState(false)
 
-  const layout = useMemo(
+  // Decouple stable geometry from live telemetry/status updates:
+  // recompute layout coordinates ONLY when topology (node IDs or edge endpoints) changes.
+  const topologyKey = useMemo(() => {
+    const nKey = nodes.map((n) => n.id).sort().join('|')
+    const eKey = edges.map((e) => `${e.id}:${e.from}->${e.to}`).sort().join('|')
+    return `${maxNodes}:${maxEdges}::${nKey}::${eKey}`
+  }, [nodes, edges, maxNodes, maxEdges])
+
+  const baseLayout = useMemo(
     () => computeGraphLayout(nodes, edges, { maxNodes, maxEdges }),
-    [nodes, edges, maxNodes, maxEdges],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [topologyKey],
   )
+
+  // Re-hydrate latest node/edge data (rates, status, labels, metadata) onto frozen geometry.
+  const layout = useMemo(() => {
+    const nodeById = new Map(nodes.map((n) => [n.id, n]))
+    const edgeById = new Map(edges.map((e) => [e.id, e]))
+    const hydratedNodes = baseLayout.nodes.map((pn) => ({
+      ...pn,
+      node: nodeById.get(pn.node.id) ?? pn.node,
+    }))
+    const posById = new Map(hydratedNodes.map((pn) => [pn.node.id, pn]))
+    const hydratedEdges = baseLayout.edges.map((pe) => ({
+      ...pe,
+      edge: edgeById.get(pe.edge.id) ?? pe.edge,
+      from: posById.get(pe.from.node.id) ?? pe.from,
+      to: posById.get(pe.to.node.id) ?? pe.to,
+    }))
+    return {
+      ...baseLayout,
+      nodes: hydratedNodes,
+      edges: hydratedEdges,
+    }
+  }, [baseLayout, nodes, edges])
 
   const handleNodeKey = (event: KeyboardEvent<SVGGElement>, idx: number) => {
     const count = layout.nodes.length
