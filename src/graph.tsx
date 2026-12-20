@@ -80,8 +80,8 @@ export function computeGraphLayout(
   const maxEdges = options.maxEdges ?? 240
   const nodeWidth = options.nodeWidth ?? 172
   const nodeHeight = options.nodeHeight ?? 62
-  const horizontalGap = options.horizontalGap ?? 144
-  const verticalGap = options.verticalGap ?? 58
+  const horizontalGap = options.horizontalGap ?? 164
+  const verticalGap = options.verticalGap ?? 62
   const pad = 32
 
   const sortedNodes = [...rawNodes].sort((a, b) => a.id.localeCompare(b.id))
@@ -406,9 +406,12 @@ export function GraphView({
               const x2 = to.x + to.width / 2
               const y2 = to.y + to.height / 2
               const isSelf = edge.from === edge.to
-              const mx = (x1 + x2) / 2
+              const leftToRight = !isSelf && from.x + from.width < to.x
+              const sx1 = leftToRight ? from.x + from.width : x1
+              const sx2 = leftToRight ? to.x : x2
+              const mx = (sx1 + sx2) / 2
               const my = (y1 + y2) / 2
-              const dx = x2 - x1
+              const dx = sx2 - sx1
               const dy = y2 - y1
               const len = Math.hypot(dx, dy) || 1
               const nx = -dy / len
@@ -423,15 +426,15 @@ export function GraphView({
               const cy = my + ny * effectiveCurve
               const path = isSelf
                 ? `M ${from.x + from.width - 10} ${from.y + 8} C ${from.x + from.width + 44} ${from.y - 30}, ${from.x + from.width + 44} ${from.y + from.height + 30}, ${from.x + from.width - 10} ${from.y + from.height - 8}`
-                : `M ${x1} ${y1} Q ${cx} ${cy} ${x2} ${y2}`
+                : `M ${sx1} ${y1} Q ${cx} ${cy} ${sx2} ${y2}`
               const stroke = edgeStrokeColor(edge.status)
               const isDashed = edge.kind === 'dashed' || edge.kind === 'control' || edge.quality === 'stale' || edge.quality === 'missing'
               const animateFlow = motion === 'standard' && typeof edge.flow === 'number' && edge.flow > 0 && edge.quality !== 'stale' && edge.quality !== 'missing'
               const isSelected = selectedEdgeId === edge.id
-              // Stagger label positions along Bezier curve so crossing diagonal data & control edges never collide.
-              const tPos = edge.kind === 'control' ? 0.3 : Math.abs(dy) > 10 ? 0.65 : 0.5
+              // Place labels strictly inside the open inter-column gap, staggered so crossing diagonals never overlap node borders or each other.
+              const tPos = edge.kind === 'control' ? 0.38 : Math.abs(dy) > 10 ? 0.64 : 0.5
               const omt = 1 - tPos
-              const lx = isSelf ? from.x + from.width + 36 : omt * omt * x1 + 2 * omt * tPos * cx + tPos * tPos * x2
+              const lx = isSelf ? from.x + from.width + 36 : omt * omt * sx1 + 2 * omt * tPos * cx + tPos * tPos * sx2
               const ly = isSelf
                 ? from.y + from.height / 2
                 : omt * omt * y1 + 2 * omt * tPos * cy + tPos * tPos * y2 + (edge.kind === 'control' ? 14 : -9)
