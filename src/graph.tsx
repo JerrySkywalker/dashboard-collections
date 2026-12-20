@@ -202,7 +202,9 @@ export function computeGraphLayout(
     const siblings = pairGroups.get(pairKey) ?? [e]
     const idx = siblings.indexOf(e)
     const mid = (siblings.length - 1) / 2
-    const curveOffset = (idx - mid) * 34
+    // Canonical sign ensures opposing bidirectional edges (A->B and B->A) curve apart instead of collapsing onto each other.
+    const dirSign = e.from <= e.to ? 1 : -1
+    const curveOffset = (idx - mid) * 48 * dirSign
     positionedEdges.push({ edge: e, from, to, curveOffset })
   }
 
@@ -437,10 +439,11 @@ export function GraphView({
                   />
                   {edge.label && (
                     <text
-                      x={isSelf ? from.x + from.width + 36 : cx}
-                      y={isSelf ? from.y + from.height / 2 : cy - 6}
+                      x={isSelf ? from.x + from.width + 36 : 0.25 * x1 + 0.5 * cx + 0.25 * x2}
+                      y={isSelf ? from.y + from.height / 2 : 0.25 * y1 + 0.5 * cy + 0.25 * y2 - 6}
                       textAnchor="middle"
                       className="dc-graph-edge-label"
+                      style={{ paintOrder: 'stroke', stroke: 'var(--dc-canvas, #0d1117)', strokeWidth: 4, strokeLinejoin: 'round' }}
                     >
                       {edge.label}
                     </text>
