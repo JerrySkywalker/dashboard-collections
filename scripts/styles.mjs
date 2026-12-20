@@ -4,6 +4,7 @@ const sources = await Promise.all([
   readFile(new URL('../node_modules/react-grid-layout/css/styles.css', import.meta.url), 'utf8'),
   readFile(new URL('../src/styles.css', import.meta.url), 'utf8'),
   readFile(new URL('../src/widgets.css', import.meta.url), 'utf8'),
+  readFile(new URL('../src/ux-modules.css', import.meta.url), 'utf8'),
 ])
 await writeFile(new URL('../dist/styles.css', import.meta.url), sources.join('\n'))
 await mkdir(new URL('../dist/licenses/', import.meta.url), { recursive: true })
