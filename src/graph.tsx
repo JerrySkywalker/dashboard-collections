@@ -80,8 +80,8 @@ export function computeGraphLayout(
   const maxEdges = options.maxEdges ?? 240
   const nodeWidth = options.nodeWidth ?? 172
   const nodeHeight = options.nodeHeight ?? 62
-  const horizontalGap = options.horizontalGap ?? 96
-  const verticalGap = options.verticalGap ?? 36
+  const horizontalGap = options.horizontalGap ?? 144
+  const verticalGap = options.verticalGap ?? 58
   const pad = 32
 
   const sortedNodes = [...rawNodes].sort((a, b) => a.id.localeCompare(b.id))
@@ -386,9 +386,11 @@ export function GraphView({
         <div className="dc-graph-viewport">
           <svg
             className="dc-graph-svg"
-            width={Math.round(layout.width * zoom)}
-            height={Math.round(layout.height * zoom)}
+            width={zoom === 1 ? '100%' : Math.round(layout.width * zoom)}
+            height={zoom === 1 ? undefined : Math.round(layout.height * zoom)}
+            style={zoom === 1 ? { width: '100%', height: 'auto', maxHeight: 440 } : undefined}
             viewBox={`0 0 ${layout.width} ${layout.height}`}
+            preserveAspectRatio="xMidYMid meet"
             role="group"
             aria-label={title ?? 'Graph canvas'}
           >
@@ -411,8 +413,14 @@ export function GraphView({
               const len = Math.hypot(dx, dy) || 1
               const nx = -dy / len
               const ny = dx / len
-              const cx = mx + nx * curveOffset
-              const cy = my + ny * curveOffset
+              const effectiveCurve =
+                curveOffset !== 0
+                  ? curveOffset
+                  : edge.kind === 'control' && Math.abs(dy) > 10
+                    ? 24
+                    : 0
+              const cx = mx + nx * effectiveCurve
+              const cy = my + ny * effectiveCurve
               const path = isSelf
                 ? `M ${from.x + from.width - 10} ${from.y + 8} C ${from.x + from.width + 44} ${from.y - 30}, ${from.x + from.width + 44} ${from.y + from.height + 30}, ${from.x + from.width - 10} ${from.y + from.height - 8}`
                 : `M ${x1} ${y1} Q ${cx} ${cy} ${x2} ${y2}`
@@ -420,6 +428,13 @@ export function GraphView({
               const isDashed = edge.kind === 'dashed' || edge.kind === 'control' || edge.quality === 'stale' || edge.quality === 'missing'
               const animateFlow = motion === 'standard' && typeof edge.flow === 'number' && edge.flow > 0 && edge.quality !== 'stale' && edge.quality !== 'missing'
               const isSelected = selectedEdgeId === edge.id
+              // Stagger label positions along Bezier curve so crossing diagonal data & control edges never collide.
+              const tPos = edge.kind === 'control' ? 0.3 : Math.abs(dy) > 10 ? 0.65 : 0.5
+              const omt = 1 - tPos
+              const lx = isSelf ? from.x + from.width + 36 : omt * omt * x1 + 2 * omt * tPos * cx + tPos * tPos * x2
+              const ly = isSelf
+                ? from.y + from.height / 2
+                : omt * omt * y1 + 2 * omt * tPos * cy + tPos * tPos * y2 + (edge.kind === 'control' ? 14 : -9)
 
               return (
                 <g
@@ -439,11 +454,11 @@ export function GraphView({
                   />
                   {edge.label && (
                     <text
-                      x={isSelf ? from.x + from.width + 36 : 0.25 * x1 + 0.5 * cx + 0.25 * x2}
-                      y={isSelf ? from.y + from.height / 2 : 0.25 * y1 + 0.5 * cy + 0.25 * y2 - 6}
+                      x={lx}
+                      y={ly}
                       textAnchor="middle"
                       className="dc-graph-edge-label"
-                      style={{ paintOrder: 'stroke', stroke: 'var(--dc-canvas, #0d1117)', strokeWidth: 4, strokeLinejoin: 'round' }}
+                      style={{ paintOrder: 'stroke', stroke: 'var(--dc-canvas, #0d1117)', strokeWidth: 5, strokeLinejoin: 'round' }}
                     >
                       {edge.label}
                     </text>
@@ -480,7 +495,10 @@ export function GraphView({
                     {node.label.length > 20 ? `${node.label.slice(0, 19)}…` : node.label}
                   </text>
                   <text x={14} y={40} className="dc-graph-node-sub">
-                    {(node.subtitle ?? node.kind).slice(0, 24)}
+                    {(() => {
+                      const sub = node.subtitle ?? node.kind
+                      return sub.length > 22 ? `${sub.slice(0, 21)}…` : sub
+                    })()}
                   </text>
                   {node.badge && (
                     <text x={width - 10} y={54} textAnchor="end" className="dc-graph-node-badge">
