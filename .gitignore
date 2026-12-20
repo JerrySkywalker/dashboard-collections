@@ -12,3 +12,5 @@ src-tauri/target/
 src-tauri/gen/
 *.tgz
 *.log
+
+.pnpm-store/
