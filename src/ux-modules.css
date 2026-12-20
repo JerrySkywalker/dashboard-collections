@@ -262,7 +262,7 @@
 
 /* --- Overlays: Modal, Drawer, Tooltip, Popover, Toast --- */
 @keyframes dcFadeIn { from { opacity: 0; } to { opacity: 1; } }
-@keyframes dcScaleIn { from { opacity: 0; transform: translateY(6px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes dcScaleIn { from { transform: translateY(6px) scale(0.985); } to { transform: none; } }
 @keyframes dcSlideLeft { from { transform: translateX(-100%); } to { transform: none; } }
 @keyframes dcSlideRight { from { transform: translateX(100%); } to { transform: none; } }
 @keyframes dcSpin { to { transform: rotate(360deg); } }
@@ -743,7 +743,12 @@
   .dc-mobile-menu-trigger { display: inline-flex; }
   .dc-shell-sidebar-desktop { display: none; }
   .dc-shell-topbar-nav { display: none; }
-  .dc-shell-topbar { padding: 8px 10px; }
+  .dc-shell-topbar { flex-wrap: wrap; row-gap: 6px; padding: 8px 10px; }
+  .dc-shell-topbar-left { flex: 1 1 auto; min-inline-size: 0; }
+  .dc-shell-topbar-actions { flex: 1 1 100%; flex-wrap: wrap; justify-content: flex-start; gap: 6px; }
+  .dc-shell-minimal-nav { overflow-x: auto; padding: 6px 10px; }
+  .dc-shell-minimal-nav .dc-nav-horizontal { flex-wrap: wrap; gap: 4px; }
+  .dc-hud-reticle { display: none; }
   .dc-shell-main { padding: 10px; }
   .dc-drawer { inline-size: min(92vw, 340px); }
 }

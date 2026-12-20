@@ -20,6 +20,14 @@ export interface EventTimelineProps {
   emptyTitle?: string
   emptyDescription?: string
   filterPlaceholder?: string
+  statusFilterLabels?: {
+    all?: string
+    healthy?: string
+    warning?: string
+    critical?: string
+    unknown?: string
+  }
+  detailsLabel?: string
   onSelectEvent?: (event: TimelineEvent) => void
 }
 
@@ -29,6 +37,8 @@ export function EventTimeline({
   emptyTitle = 'No events recorded',
   emptyDescription,
   filterPlaceholder = 'Filter events…',
+  statusFilterLabels,
+  detailsLabel = 'Details',
   onSelectEvent,
 }: EventTimelineProps) {
   const [query, setQuery] = useState('')
@@ -67,11 +77,11 @@ export function EventTimeline({
             aria-label="Filter by status"
             onChange={(e) => setStatusFilter(e.target.value)}
           >
-            <option value="__all__">All</option>
-            <option value="healthy">OK</option>
-            <option value="warning">Warning</option>
-            <option value="critical">Error</option>
-            <option value="unknown">Unknown</option>
+            <option value="__all__">{statusFilterLabels?.all ?? 'All'}</option>
+            <option value="healthy">{statusFilterLabels?.healthy ?? 'OK'}</option>
+            <option value="warning">{statusFilterLabels?.warning ?? 'Warning'}</option>
+            <option value="critical">{statusFilterLabels?.critical ?? 'Error'}</option>
+            <option value="unknown">{statusFilterLabels?.unknown ?? 'Unknown'}</option>
           </select>
         </div>
       </header>
@@ -99,7 +109,7 @@ export function EventTimeline({
               )}
               {ev.metadata && Object.keys(ev.metadata).length > 0 && (
                 <details className="dc-raw-disclosure" onClick={(e) => e.stopPropagation()}>
-                  <summary>Details</summary>
+                  <summary>{detailsLabel}</summary>
                   <pre>{JSON.stringify(ev.metadata, null, 2)}</pre>
                 </details>
               )}
