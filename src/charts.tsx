@@ -4,18 +4,20 @@ import { LineChart, type LineSeriesOption } from 'echarts/charts'
 import {
   GridComponent,
   LegendComponent,
+  MarkAreaComponent,
   TooltipComponent,
   type GridComponentOption,
   type LegendComponentOption,
+  type MarkAreaComponentOption,
   type TooltipComponentOption,
 } from 'echarts/components'
 import { SVGRenderer } from 'echarts/renderers'
 import { EmptyState, StatusBadge, type SemanticStatus } from './overlays.js'
 
-use([LineChart, GridComponent, LegendComponent, TooltipComponent, SVGRenderer])
+use([LineChart, GridComponent, LegendComponent, MarkAreaComponent, TooltipComponent, SVGRenderer])
 
 type TimeSeriesOption = ComposeOption<
-  LineSeriesOption | GridComponentOption | LegendComponentOption | TooltipComponentOption
+  LineSeriesOption | GridComponentOption | LegendComponentOption | MarkAreaComponentOption | TooltipComponentOption
 >
 
 export type TimeSeriesUnit = 'bytes' | 'bytes/s' | 'bits/s' | 'percent' | 'ms' | 'count' | (string & {})
@@ -25,6 +27,14 @@ export interface TimeSeriesPoint {
   /** `null` explicitly indicates a missing/unobserved interval — never interpolated. */
   value: number | null
   quality?: 'measured' | 'partial' | 'missing' | 'stale' | 'unsupported'
+  /** Observed fraction in [0, 1] for partial buckets (keeps real value intact). */
+  observedFraction?: number
+}
+
+export interface TimeSeriesMissingInterval {
+  fromTs: number
+  toTs: number
+  missingBuckets?: number
 }
 
 export interface TimeSeries {
@@ -123,6 +133,10 @@ export interface TimeSeriesChartProps {
   /** Optional explicit full-window x-axis bounds (Unix ms) so sparse series never collapse the axis. */
   fromTs?: number
   toTs?: number
+  /** Explicit missing/outage spans (Unix ms) rendered as shaded gap bands, never zero-filled. */
+  missingIntervals?: readonly TimeSeriesMissingInterval[]
+  partialLabel?: string
+  missingLabel?: string
   coverageText?: string
   downsampledNotice?: string
   locale?: string
@@ -146,6 +160,9 @@ export function TimeSeriesChart({
   height = 240,
   fromTs,
   toTs,
+  missingIntervals,
+  partialLabel = 'partial',
+  missingLabel = 'missing',
   coverageText,
   downsampledNotice,
   locale = 'en',
@@ -218,8 +235,19 @@ export function TimeSeriesChart({
         },
         splitLine: { lineStyle: { color: 'var(--dc-chart-grid, #30343c)', opacity: 0.45 } },
       })),
-      series: visible.map((s) => {
+      series: visible.map((s, sIdx) => {
         const nonNullCount = s.sampled.filter((pt) => pt.value !== null).length
+        const markAreas =
+          sIdx === 0 && missingIntervals && missingIntervals.length > 0
+            ? missingIntervals.map((mi) => [
+                {
+                  xAxis: mi.fromTs,
+                  name: missingLabel,
+                  itemStyle: { color: 'rgba(239, 119, 126, 0.11)', borderColor: 'rgba(239, 119, 126, 0.28)', borderWidth: 1, borderType: 'dashed' as const },
+                },
+                { xAxis: mi.toTs },
+              ])
+            : undefined
         return {
           id: s.id,
           name: `${s.label} (${s.unit === 'bytes/s' ? 'B/s' : s.unit === 'bits/s' ? 'bit/s' : s.unit})`,
@@ -227,17 +255,39 @@ export function TimeSeriesChart({
           yAxisIndex: s.yAxisIndex,
           showSymbol: nonNullCount <= 3,
           symbol: 'circle',
-          symbolSize: 8,
+          symbolSize: 7,
           connectNulls: false,
           smooth: false,
           lineStyle: { width: 2, color: s.color },
           itemStyle: { color: s.color },
           areaStyle: { opacity: 0.08 },
-          data: s.sampled.map((pt) => [pt.ts, pt.value]),
+          markArea: markAreas
+            ? {
+                silent: true,
+                label: { show: false },
+                data: markAreas as NonNullable<MarkAreaComponentOption['data']>,
+              }
+            : undefined,
+          data: s.sampled.map((pt) => {
+            if (pt.quality === 'partial' && pt.value !== null) {
+              return {
+                value: [pt.ts, pt.value],
+                symbol: 'diamond',
+                symbolSize: 8,
+                showSymbol: true,
+                itemStyle: {
+                  color: 'var(--dc-canvas, #101114)',
+                  borderColor: 'var(--dc-warning, #e9c46a)',
+                  borderWidth: 2,
+                },
+              }
+            }
+            return [pt.ts, pt.value]
+          }),
         }
       }),
     }
-  }, [prepared, hiddenIds, units, locale, motion, fromTs, toTs])
+  }, [prepared, hiddenIds, units, locale, motion, fromTs, toTs, missingIntervals, missingLabel])
 
   useEffect(() => {
     const el = containerRef.current
@@ -350,12 +400,14 @@ export function TimeSeriesChart({
                 <th>Latest</th>
                 <th>Min</th>
                 <th>Max</th>
-                <th>Gaps</th>
+                <th>{partialLabel}</th>
+                <th>{missingLabel}</th>
               </tr>
             </thead>
             <tbody>
               {prepared.map((s) => {
                 const nums = s.points.map((p) => p.value).filter((v): v is number => v !== null)
+                const partials = s.points.filter((p) => p.quality === 'partial' && p.value !== null).length
                 const gaps = s.points.length - nums.length
                 const latest = nums.length > 0 ? nums[nums.length - 1] : null
                 const min = nums.length > 0 ? Math.min(...nums) : null
@@ -368,6 +420,7 @@ export function TimeSeriesChart({
                     <td>{formatUnitValue(latest, s.unit, locale)}</td>
                     <td>{formatUnitValue(min, s.unit, locale)}</td>
                     <td>{formatUnitValue(max, s.unit, locale)}</td>
+                    <td>{partials}</td>
                     <td>{gaps}</td>
                   </tr>
                 )

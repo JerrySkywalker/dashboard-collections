@@ -3,9 +3,11 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 
 /* ============================================================================
  * Pure TypeScript ISO/IEC 18004 QR Code Matrix Encoder (Byte Mode, ECC Level M)
- * Zero external dependencies, zero network/CDN calls, supports Versions 1–10
- * (up to 213 UTF-8 bytes) with enforced quiet zone >= 4 modules.
+ * Zero external dependencies, zero network/CDN calls, supports Versions 1–15
+ * (up to 412 UTF-8 bytes) with enforced quiet zone >= 4 modules.
  * ============================================================================ */
+
+export const QR_MAX_BYTES = 412
 
 const GF_EXP = new Uint8Array(512)
 const GF_LOG = new Uint8Array(256)
@@ -69,7 +71,7 @@ interface QrVersionSpec {
   alignCenters: readonly number[]
 }
 
-// ISO/IEC 18004 Table 9 — ECC Level M (15% recovery), Versions 1..10
+// ISO/IEC 18004 Table 9 — ECC Level M (15% recovery), Versions 1..15
 const QR_M_SPECS: readonly QrVersionSpec[] = [
   { version: 1, totalData: 16, ecPerBlock: 10, g1Blocks: 1, g1Data: 16, g2Blocks: 0, g2Data: 0, alignCenters: [] },
   { version: 2, totalData: 28, ecPerBlock: 16, g1Blocks: 1, g1Data: 28, g2Blocks: 0, g2Data: 0, alignCenters: [6, 18] },
@@ -81,6 +83,11 @@ const QR_M_SPECS: readonly QrVersionSpec[] = [
   { version: 8, totalData: 154, ecPerBlock: 22, g1Blocks: 2, g1Data: 38, g2Blocks: 2, g2Data: 39, alignCenters: [6, 24, 42] },
   { version: 9, totalData: 182, ecPerBlock: 22, g1Blocks: 3, g1Data: 36, g2Blocks: 2, g2Data: 37, alignCenters: [6, 26, 46] },
   { version: 10, totalData: 216, ecPerBlock: 26, g1Blocks: 4, g1Data: 43, g2Blocks: 1, g2Data: 44, alignCenters: [6, 28, 50] },
+  { version: 11, totalData: 254, ecPerBlock: 30, g1Blocks: 1, g1Data: 50, g2Blocks: 4, g2Data: 51, alignCenters: [6, 30, 54] },
+  { version: 12, totalData: 290, ecPerBlock: 22, g1Blocks: 6, g1Data: 36, g2Blocks: 2, g2Data: 37, alignCenters: [6, 32, 58] },
+  { version: 13, totalData: 334, ecPerBlock: 22, g1Blocks: 8, g1Data: 37, g2Blocks: 1, g2Data: 38, alignCenters: [6, 34, 62] },
+  { version: 14, totalData: 365, ecPerBlock: 24, g1Blocks: 4, g1Data: 40, g2Blocks: 5, g2Data: 41, alignCenters: [6, 26, 46, 66] },
+  { version: 15, totalData: 415, ecPerBlock: 24, g1Blocks: 5, g1Data: 41, g2Blocks: 5, g2Data: 42, alignCenters: [6, 26, 48, 70] },
 ]
 
 // Precomputed 15-bit format info for ECC Level M (00) + masks 0..7 (with BCH + 0x5412 XOR)
@@ -88,12 +95,14 @@ const FORMAT_BITS_M: readonly number[] = [
   0x5412, 0x5125, 0x5e7c, 0x5b4b, 0x45f9, 0x40ce, 0x4f97, 0x4aa0,
 ]
 
-// 18-bit version info for versions 7..10
-const VERSION_BITS: Readonly<Record<number, number>> = {
-  7: 0x07c94,
-  8: 0x085bc,
-  9: 0x09a99,
-  10: 0x0a4d3,
+// Exact ISO/IEC 18004 BCH(18,6) version information for versions >= 7 (G(x) = 0x1f25)
+function computeVersionBits(version: number): number | undefined {
+  if (version < 7) return undefined
+  let rem = version << 12
+  for (let i = 17; i >= 12; i -= 1) {
+    if ((rem >>> i) & 1) rem ^= 0x1f25 << (i - 12)
+  }
+  return (version << 12) | rem
 }
 
 export interface QrMatrix {
@@ -178,7 +187,7 @@ export function encodeQrMatrix(value: string): QrMatrix {
     return Math.ceil((overheadBits + bytes.length * 8) / 8) <= s.totalData
   })
   if (!spec) {
-    throw new RangeError(`QR payload too large (${bytes.length} bytes; max 213 bytes for v10-M)`)
+    throw new RangeError(`QR payload exceeds capacity (${bytes.length} bytes; max ${QR_MAX_BYTES} bytes for v15-M)`)
   }
 
   const bits: number[] = []
@@ -293,7 +302,7 @@ export function encodeQrMatrix(value: string): QrMatrix {
   setFunc(size - 8, 8, true)
 
   // Version info for versions >= 7
-  const vBits = VERSION_BITS[spec.version]
+  const vBits = computeVersionBits(spec.version)
   if (vBits !== undefined) {
     for (let i = 0; i < 18; i += 1) {
       const bit = ((vBits >>> i) & 1) === 1
@@ -369,6 +378,7 @@ export interface QRDisplayProps {
   downloadLabel?: string
   downloadFilename?: string
   emptyLabel?: string
+  errorLabel?: string
   notice?: string
 }
 
@@ -380,17 +390,21 @@ export function QRDisplay({
   downloadLabel = 'Save PNG',
   downloadFilename = 'qr-code.png',
   emptyLabel = 'No value to encode',
+  errorLabel = 'Payload exceeds local QR capacity. Copy the link or export a static snapshot instead.',
   notice,
 }: QRDisplayProps) {
   const qz = Math.max(4, Math.floor(quietZone))
-  const matrix = useMemo(() => {
-    if (!value) return null
+  const encoded = useMemo<{ matrix: QrMatrix | null; errorCode: string | null; byteLength: number }>(() => {
+    if (!value) return { matrix: null, errorCode: null, byteLength: 0 }
+    const byteLength = new TextEncoder().encode(value).length
     try {
-      return encodeQrMatrix(value)
+      return { matrix: encodeQrMatrix(value), errorCode: null, byteLength }
     } catch {
-      return null
+      // Never truncate or show a partial/fake QR, and never echo the raw secret payload.
+      return { matrix: null, errorCode: 'capacity_exceeded', byteLength }
     }
   }, [value])
+  const matrix = encoded.matrix
 
   const handleDownloadPng = useCallback(() => {
     if (!matrix || typeof document === 'undefined') return
@@ -425,6 +439,24 @@ export function QRDisplay({
     }, 'image/png')
   }, [matrix, qz, downloadFilename])
 
+  if (encoded.errorCode) {
+    return (
+      <div
+        className="dc-qr-error"
+        role="alert"
+        data-qr-error={encoded.errorCode}
+        data-qr-bytes={encoded.byteLength}
+        data-qr-max-bytes={QR_MAX_BYTES}
+      >
+        <ShieldAlert size={18} aria-hidden="true" />
+        <div>
+          <strong>{errorLabel}</strong>
+          <span className="dc-muted"> ({encoded.byteLength} B / max {QR_MAX_BYTES} B)</span>
+        </div>
+      </div>
+    )
+  }
+
   if (!matrix) {
     return (
       <div className="dc-qr-empty" role="status">
@@ -452,6 +484,7 @@ export function QRDisplay({
       >
         <svg
           className="dc-qr-svg"
+          data-testid="dc-qr-svg"
           viewBox={`0 0 ${total} ${total}`}
           role="img"
           aria-label={label}
@@ -491,6 +524,8 @@ export interface SecretRevealProps {
   disabled?: boolean
   onReveal?: () => void | Promise<void>
   onClear?: () => void
+  /** Called if blur/visibility/scope/unmount happens while a reveal request is in-flight. */
+  onAbortPending?: () => void
   revealLabel?: string
   hideLabel?: string
   copyLabel?: string
@@ -509,6 +544,7 @@ export function SecretReveal({
   disabled = false,
   onReveal,
   onClear,
+  onAbortPending,
   revealLabel = 'Reveal',
   hideLabel = 'Hide & Clear',
   copyLabel = 'Copy',
@@ -520,16 +556,21 @@ export function SecretReveal({
   const [remaining, setRemaining] = useState<number>(0)
   const onClearRef = useRef(onClear)
   onClearRef.current = onClear
+  const onAbortPendingRef = useRef(onAbortPending)
+  onAbortPendingRef.current = onAbortPending
   const prevScopeRef = useRef(scopeKey)
+  const loadingRef = useRef(loading)
+  loadingRef.current = loading
 
   const revealed = Boolean(value)
 
-  // Clear immediately on scope change
+  // Clear and abort any in-flight reveal immediately on scope change
   useEffect(() => {
     if (prevScopeRef.current !== scopeKey) {
       prevScopeRef.current = scopeKey
       setCopied(false)
       setRemaining(0)
+      if (loadingRef.current) onAbortPendingRef.current?.()
       onClearRef.current?.()
     }
   }, [scopeKey])
@@ -555,12 +596,13 @@ export function SecretReveal({
     return () => window.clearInterval(id)
   }, [revealed, value, autoClearSec])
 
-  // Clear on window blur / tab hidden
+  // Clear AND abort pending async reveal on window blur / tab hidden (P0-04 / R05)
   useEffect(() => {
-    if (!revealed || !clearOnBlur || typeof window === 'undefined') return
+    if ((!revealed && !loading) || !clearOnBlur || typeof window === 'undefined') return
     const clearNow = () => {
       setCopied(false)
       setRemaining(0)
+      if (loadingRef.current) onAbortPendingRef.current?.()
       onClearRef.current?.()
     }
     const onVis = () => {
@@ -572,11 +614,12 @@ export function SecretReveal({
       window.removeEventListener('blur', clearNow)
       document.removeEventListener('visibilitychange', onVis)
     }
-  }, [revealed, clearOnBlur])
+  }, [revealed, loading, clearOnBlur])
 
-  // Clear on unmount
+  // Clear and abort pending on unmount
   useEffect(() => {
     return () => {
+      if (loadingRef.current) onAbortPendingRef.current?.()
       onClearRef.current?.()
     }
   }, [])
