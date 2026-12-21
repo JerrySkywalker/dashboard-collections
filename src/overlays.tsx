@@ -134,6 +134,7 @@ export interface DrawerProps {
   open: boolean
   title: string
   side?: 'right' | 'left'
+  size?: 'sm' | 'md' | 'lg'
   onClose?: () => void
   closeOnEscape?: boolean
   closeLabel?: string
@@ -145,6 +146,7 @@ export function Drawer({
   open,
   title,
   side = 'right',
+  size = 'md',
   onClose,
   closeOnEscape = true,
   closeLabel = 'Close panel',
@@ -160,7 +162,8 @@ export function Drawer({
     <div className="dc-drawer-backdrop" onClick={() => onClose?.()}>
       <div
         ref={panelRef}
-        className={['dc-drawer', `dc-drawer-${side}`].join(' ')}
+        className={['dc-drawer', `dc-drawer-${side}`, `dc-drawer-${size}`].join(' ')}
+        data-drawer-size={size}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

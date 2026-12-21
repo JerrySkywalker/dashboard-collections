@@ -76,11 +76,13 @@ test('encodeQrMatrix produces valid ISO/IEC 18004 matrices with quiet zone >= 4 
   const longMat = encodeQrMatrix(longUrl)
   assert.ok(longMat.version >= 4 && longMat.version <= 10)
 
-  // Quiet zone clamped >= 4 even if caller passes 1
+  // Quiet zone clamped >= 4 even if caller passes 1, responsive SVG class present
   const html = renderToStaticMarkup(
     createElement(QRDisplay, { value: longUrl, quietZone: 1, label: 'Test QR' }),
   )
   assert.match(html, /data-qr-quiet-zone="4"/)
+  assert.match(html, /dc-qr-svg/)
+  assert.match(html, /--dc-qr-max-size:208px/)
   assert.match(html, /role="img"/)
 })
 
@@ -151,6 +153,7 @@ test('Wizard, SignalPulse, DataTable i18n, and TimeSeriesChart full-window bound
   const graphHtml = renderToStaticMarkup(
     createElement(GraphView, {
       title: 'DAG',
+      headerActions: createElement('button', { type: 'button' }, 'PlaneToggle'),
       nodes: [
         { id: 'n1', label: 'Build', kind: 'job', status: 'healthy' },
         { id: 'n2', label: 'Test', kind: 'job', status: 'healthy' },
@@ -159,4 +162,5 @@ test('Wizard, SignalPulse, DataTable i18n, and TimeSeriesChart full-window bound
     }),
   )
   assert.match(graphHtml, /Build/)
+  assert.match(graphHtml, /PlaneToggle/)
 })
