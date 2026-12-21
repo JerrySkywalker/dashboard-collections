@@ -956,3 +956,205 @@ export function createSseLiveDataSource<TState, TDelta = unknown>(
 
   return api
 }
+
+export type LiveCaptureMode = 'off' | 'on_demand' | 'always_on'
+
+export interface LiveStreamModeOption {
+  value: LiveCaptureMode
+  label: string
+}
+
+export interface LiveStreamFilterOption {
+  value: string
+  label: string
+}
+
+export interface LiveStreamToolbarProps {
+  status: SemanticStatus
+  statusLabel: string
+  mode: LiveCaptureMode
+  modeOptions: readonly LiveStreamModeOption[]
+  modeLabel?: string
+  capturing: boolean
+  paused?: boolean
+  leaseBadge?: string
+  notice?: string
+  searchValue?: string
+  searchPlaceholder?: string
+  categoryFilterValue?: string
+  categoryFilterLabel?: string
+  categoryFilterOptions?: readonly LiveStreamFilterOption[]
+  privacyMasked?: boolean
+  labels?: {
+    start?: string
+    stop?: string
+    pause?: string
+    resume?: string
+    clear?: string
+    maskOn?: string
+    maskOff?: string
+  }
+  busy?: boolean
+  onModeChange?: (mode: LiveCaptureMode) => void
+  onStartCapture?: () => void
+  onStopCapture?: () => void
+  onTogglePause?: () => void
+  onClear?: () => void
+  onSearchChange?: (value: string) => void
+  onCategoryFilterChange?: (value: string) => void
+  onTogglePrivacyMask?: () => void
+  extra?: ReactNode
+}
+
+export function LiveStreamToolbar({
+  status,
+  statusLabel,
+  mode,
+  modeOptions,
+  modeLabel = 'Capture mode',
+  capturing,
+  paused = false,
+  leaseBadge,
+  notice,
+  searchValue = '',
+  searchPlaceholder = 'Filter live events…',
+  categoryFilterValue = 'all',
+  categoryFilterLabel = 'Category',
+  categoryFilterOptions,
+  privacyMasked = false,
+  labels,
+  busy = false,
+  onModeChange,
+  onStartCapture,
+  onStopCapture,
+  onTogglePause,
+  onClear,
+  onSearchChange,
+  onCategoryFilterChange,
+  onTogglePrivacyMask,
+  extra,
+}: LiveStreamToolbarProps) {
+  return (
+    <section className="dc-live-toolbar" data-testid="dc-live-stream-toolbar" aria-label={modeLabel}>
+      <div className="dc-live-toolbar-row">
+        <StatusBadge status={status} label={statusLabel} />
+        {leaseBadge && (
+          <span className="dc-live-lease-pill" data-testid="dc-live-lease-badge">
+            {leaseBadge}
+          </span>
+        )}
+        {onModeChange && (
+          <label className="dc-live-mode-field">
+            <span className="dc-muted">{modeLabel}</span>
+            <select
+              className="dc-input"
+              data-testid="dc-live-mode-select"
+              value={mode}
+              disabled={busy}
+              onChange={(e) => onModeChange(e.target.value as LiveCaptureMode)}
+            >
+              {modeOptions.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {mode === 'on_demand' && !capturing && onStartCapture && (
+          <button
+            type="button"
+            className="dc-button dc-button-primary"
+            data-testid="dc-live-start-btn"
+            disabled={busy}
+            onClick={onStartCapture}
+          >
+            {labels?.start ?? 'Start capture'}
+          </button>
+        )}
+        {mode === 'on_demand' && capturing && onStopCapture && (
+          <button
+            type="button"
+            className="dc-button"
+            data-testid="dc-live-stop-btn"
+            disabled={busy}
+            onClick={onStopCapture}
+          >
+            {labels?.stop ?? 'Stop now'}
+          </button>
+        )}
+        {capturing && onTogglePause && (
+          <button
+            type="button"
+            className="dc-button"
+            data-testid="dc-live-pause-btn"
+            aria-pressed={paused}
+            onClick={onTogglePause}
+          >
+            {paused ? (labels?.resume ?? 'Resume') : (labels?.pause ?? 'Pause')}
+          </button>
+        )}
+        {onClear && (
+          <button
+            type="button"
+            className="dc-button"
+            data-testid="dc-live-clear-btn"
+            disabled={busy}
+            onClick={onClear}
+          >
+            {labels?.clear ?? 'Clear'}
+          </button>
+        )}
+        {onTogglePrivacyMask && (
+          <button
+            type="button"
+            className="dc-button"
+            data-testid="dc-live-mask-btn"
+            aria-pressed={privacyMasked}
+            onClick={onTogglePrivacyMask}
+          >
+            {privacyMasked ? (labels?.maskOn ?? 'Masked') : (labels?.maskOff ?? 'Mask hosts')}
+          </button>
+        )}
+        {extra}
+      </div>
+      {(onSearchChange || (categoryFilterOptions && onCategoryFilterChange)) && (
+        <div className="dc-live-toolbar-row dc-live-toolbar-filters">
+          {onSearchChange && (
+            <input
+              type="search"
+              className="dc-input dc-live-search"
+              data-testid="dc-live-search-input"
+              value={searchValue}
+              placeholder={searchPlaceholder}
+              aria-label={searchPlaceholder}
+              onChange={(e) => onSearchChange(e.target.value)}
+            />
+          )}
+          {categoryFilterOptions && onCategoryFilterChange && (
+            <label className="dc-live-mode-field">
+              <span className="dc-muted">{categoryFilterLabel}</span>
+              <select
+                className="dc-input"
+                data-testid="dc-live-category-select"
+                value={categoryFilterValue}
+                onChange={(e) => onCategoryFilterChange(e.target.value)}
+              >
+                {categoryFilterOptions.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+      )}
+      {notice && (
+        <p className="dc-live-notice" data-testid="dc-live-notice">
+          {notice}
+        </p>
+      )}
+    </section>
+  )
+}
