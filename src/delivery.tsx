@@ -446,11 +446,13 @@ export function QRDisplay({
 
   return (
     <div className="dc-qr-box" data-qr-version={matrix.version} data-qr-quiet-zone={qz}>
-      <div className="dc-qr-frame" style={{ width: sizePx, height: sizePx }}>
+      <div
+        className="dc-qr-frame"
+        style={{ ['--dc-qr-max-size' as string]: `${sizePx}px` }}
+      >
         <svg
+          className="dc-qr-svg"
           viewBox={`0 0 ${total} ${total}`}
-          width={sizePx}
-          height={sizePx}
           role="img"
           aria-label={label}
           shapeRendering="crispEdges"

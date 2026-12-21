@@ -1,5 +1,5 @@
 import { Maximize2, Minus, Plus, Table2, Network } from 'lucide-react'
-import { useMemo, useState, type KeyboardEvent } from 'react'
+import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { EmptyState, StatusBadge, type SemanticStatus } from './overlays.js'
 
 export interface GraphNode {
@@ -255,6 +255,8 @@ export interface GraphViewProps {
   listToggleLabel?: string
   graphToggleLabel?: string
   notice?: string
+  headerActions?: ReactNode
+  maxHeight?: number
 }
 
 export function GraphView({
@@ -274,6 +276,8 @@ export function GraphView({
   listToggleLabel = 'List view',
   graphToggleLabel = 'Graph view',
   notice,
+  headerActions,
+  maxHeight = 340,
 }: GraphViewProps) {
   const [zoom, setZoom] = useState(1)
   const [listMode, setListMode] = useState(false)
@@ -337,6 +341,7 @@ export function GraphView({
           )}
         </div>
         <div className="dc-graph-controls">
+          {headerActions}
           {!listMode && (
             <>
               <button type="button" className="dc-icon-button" aria-label="Zoom out" onClick={() => setZoom((z) => Math.max(0.5, +(z - 0.15).toFixed(2)))}>
@@ -419,7 +424,7 @@ export function GraphView({
             className="dc-graph-svg"
             width={zoom === 1 ? '100%' : Math.round(layout.width * zoom)}
             height={zoom === 1 ? undefined : Math.round(layout.height * zoom)}
-            style={zoom === 1 ? { width: '100%', height: 'auto', maxHeight: 440 } : undefined}
+            style={zoom === 1 ? { width: '100%', height: 'auto', maxHeight } : undefined}
             viewBox={`0 0 ${layout.width} ${layout.height}`}
             preserveAspectRatio="xMidYMid meet"
             role="group"
@@ -462,8 +467,8 @@ export function GraphView({
               const isDashed = edge.kind === 'dashed' || edge.kind === 'control' || edge.quality === 'stale' || edge.quality === 'missing'
               const animateFlow = motion === 'standard' && typeof edge.flow === 'number' && edge.flow > 0 && edge.quality !== 'stale' && edge.quality !== 'missing'
               const isSelected = selectedEdgeId === edge.id
-              // Place labels strictly inside the open inter-column gap, staggered so crossing diagonals never overlap node borders or each other.
-              const tPos = edge.kind === 'control' ? 0.38 : Math.abs(dy) > 10 ? 0.64 : 0.5
+              // Place labels strictly inside the open inter-column gap, staggered cleanly so crossing upward/downward diagonals never collide.
+              const tPos = edge.kind === 'control' ? (dy > 10 ? 0.34 : 0.66) : dy > 10 ? 0.68 : dy < -10 ? 0.32 : 0.5
               const omt = 1 - tPos
               const lx = isSelf ? from.x + from.width + 36 : omt * omt * sx1 + 2 * omt * tPos * cx + tPos * tPos * sx2
               const ly = isSelf
