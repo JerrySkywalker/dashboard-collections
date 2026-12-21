@@ -1111,6 +1111,51 @@
   100% { box-shadow: 0 0 0 0 transparent; }
 }
 
+/* --- LiveStreamToolbar (008D generic live capture controls) --- */
+.dc-live-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--dc-border);
+  border-radius: var(--dc-radius);
+  background: var(--dc-panel);
+}
+.dc-live-toolbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.dc-live-mode-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.84rem;
+  white-space: nowrap;
+}
+.dc-live-lease-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-family: "Cascadia Mono", Consolas, monospace;
+  border: 1px solid var(--dc-border);
+  background: var(--dc-elevated);
+  color: var(--dc-muted);
+}
+.dc-live-search {
+  flex: 1 1 220px;
+  min-inline-size: 160px;
+}
+.dc-live-notice {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--dc-muted);
+  line-height: 1.4;
+}
+
 /* --- 390px Responsive Mobile Breakpoint --- */
 @media (max-width: 840px) {
   .dc-mobile-menu-trigger { display: inline-flex; min-block-size: 44px; min-inline-size: 44px; }
