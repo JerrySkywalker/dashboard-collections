@@ -1,6 +1,6 @@
 {
   "name": "@dashboard-collections/framework",
-  "version": "0.5.0-rc.5",
+  "version": "0.5.0-rc.6",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -136,6 +136,10 @@
     "./delivery": {
       "types": "./dist/delivery.d.ts",
       "import": "./dist/delivery.js"
+    },
+    "./geo": {
+      "types": "./dist/geo.d.ts",
+      "import": "./dist/geo.js"
     },
     "./styles.css": "./dist/styles.css"
   },
