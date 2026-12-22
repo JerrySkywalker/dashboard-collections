@@ -67,7 +67,8 @@
 
 /* --- AppShell & CollapsibleSidebar --- */
 .dc-app-shell {
-  min-block-size: 100vh;
+  min-block-size: 100dvh;
+  inline-size: 100%;
   display: flex;
   flex-direction: column;
   background: var(--dc-canvas);
@@ -126,7 +127,8 @@
   background: var(--dc-sidebar-bg, var(--dc-panel));
   border-right: 1px solid var(--dc-border);
 }
-.dc-shell-minimal .dc-shell-body { flex-direction: column; }
+.dc-shell-layout-minimal .dc-shell-body,
+.dc-app-shell[data-shell="minimal"] .dc-shell-body { flex-direction: column; }
 .dc-shell-minimal-nav {
   padding: 6px 16px;
   border-bottom: 1px solid var(--dc-border);
@@ -637,7 +639,7 @@
   border: 1px solid var(--dc-border);
   background: var(--dc-canvas);
 }
-.dc-graph-svg { display: block; max-inline-size: 100%; }
+.dc-graph-svg { display: block; margin-inline: auto; max-inline-size: 100%; }
 .dc-graph-node { cursor: pointer; }
 .dc-graph-node-box { fill: var(--dc-panel); }
 .dc-graph-node-selected .dc-graph-node-box { fill: color-mix(in srgb, var(--dc-accent) 14%, var(--dc-panel)); }
@@ -670,7 +672,9 @@
 }
 .dc-timeline-time { margin-inline-start: auto; font-size: 0.78rem; color: var(--dc-muted); font-variant-numeric: tabular-nums; }
 .dc-timeline-summary, .dc-alert-guidance, .dc-diagnostics-row p { margin: 6px 0 0; font-size: 0.84rem; color: var(--dc-muted); overflow-wrap: anywhere; }
-.dc-timeline-filters input, .dc-timeline-filters select { min-inline-size: 0; max-inline-size: 100%; }
+.dc-timeline-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.dc-timeline-filters input { flex: 1 1 150px; min-inline-size: 120px; max-inline-size: 220px; }
+.dc-timeline-filters select { flex: 0 0 auto; inline-size: auto; min-inline-size: 90px; max-inline-size: 150px; }
 .dc-alert-actions { margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap; }
 .dc-alert-acked { opacity: 0.72; }
 
