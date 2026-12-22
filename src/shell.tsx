@@ -310,7 +310,7 @@ export function AppShell({
 
   return (
     <div
-      className={['dc-surface', 'dc-app-shell', `dc-shell-${layout}`].join(' ')}
+      className={['dc-surface', 'dc-app-shell', `dc-shell-layout-${layout}`].join(' ')}
       data-shell={layout}
       data-skin={skinId ?? layout}
       data-motion={motion}

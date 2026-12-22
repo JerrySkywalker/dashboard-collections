@@ -206,7 +206,7 @@ export function TimeSeriesChart({
     return {
       animation: motion !== 'off',
       animationDuration: motion === 'off' ? 0 : 180,
-      grid: { left: 56, right: units.length > 1 ? 56 : 16, top: 18, bottom: 30, containLabel: false },
+      grid: { left: 16, right: units.length > 1 ? 16 : 18, top: 26, bottom: 16, containLabel: true },
       tooltip: {
         trigger: 'axis',
         confine: true,
@@ -220,12 +220,13 @@ export function TimeSeriesChart({
         max: toTs,
         splitNumber: 4,
         axisLine: { lineStyle: { color: 'var(--dc-border, #30343c)' } },
-        axisLabel: { color: 'var(--dc-muted, #a3a9b6)', fontSize: 11, hideOverlap: true, margin: 10 },
+        axisLabel: { color: 'var(--dc-muted, #a3a9b6)', fontSize: 11, hideOverlap: true, showMinLabel: false, margin: 10 },
         splitLine: { show: false },
       },
       yAxis: units.map((unit, idx) => ({
         type: 'value' as const,
         name: unit === 'bytes/s' ? 'B/s' : unit === 'bits/s' ? 'bit/s' : unit,
+        minInterval: unit === 'bytes/s' || unit === 'bits/s' || unit === 'bytes' || unit === 'count' ? 1 : undefined,
         position: idx === 0 ? ('left' as const) : ('right' as const),
         nameTextStyle: { color: 'var(--dc-muted, #a3a9b6)', fontSize: 11 },
         axisLabel: {

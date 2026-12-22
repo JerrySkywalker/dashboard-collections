@@ -468,12 +468,12 @@ export function GraphView({
               const animateFlow = motion === 'standard' && typeof edge.flow === 'number' && edge.flow > 0 && edge.quality !== 'stale' && edge.quality !== 'missing'
               const isSelected = selectedEdgeId === edge.id
               // Place labels strictly inside the open inter-column gap, staggered cleanly so crossing upward/downward diagonals never collide.
-              const tPos = edge.kind === 'control' ? (dy > 10 ? 0.34 : 0.66) : dy > 10 ? 0.68 : dy < -10 ? 0.32 : 0.5
+              const tPos = edge.kind === 'control' ? 0.26 : dy > 10 ? 0.72 : dy < -10 ? 0.34 : 0.5
               const omt = 1 - tPos
               const lx = isSelf ? from.x + from.width + 36 : omt * omt * sx1 + 2 * omt * tPos * cx + tPos * tPos * sx2
               const ly = isSelf
                 ? from.y + from.height / 2
-                : omt * omt * y1 + 2 * omt * tPos * cy + tPos * tPos * y2 + (edge.kind === 'control' ? 14 : -9)
+                : omt * omt * y1 + 2 * omt * tPos * cy + tPos * tPos * y2 + (edge.kind === 'control' ? 14 : -10)
 
               return (
                 <g
