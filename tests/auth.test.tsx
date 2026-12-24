@@ -46,6 +46,50 @@ test('AuthLoginCard renders password tab when configured, remember-me toggle, an
   assert.match(html, /\/api\/v1\/auth\/oidc\/callback/)
 })
 
+test('AuthLoginCard renders active OIDC login button, trusted origin badge, and callback error banner when enabled', () => {
+  const html = renderToStaticMarkup(
+    <AuthLoginCard
+      passwordConfigured={true}
+      localCodeEnabled={true}
+      trustedOriginBadge="HTTPS Proxy"
+      oidcError="oidc_access_denied: account is not in allowlist"
+      oidc={{
+        enabled: true,
+        configured: true,
+        providerName: 'Casdoor',
+        status: 'enabled',
+        loginUrl: '/api/v1/auth/oidc/login',
+        callbackUrl: '/api/v1/auth/oidc/callback',
+      }}
+      labels={{
+        title: 'Sign in',
+        subtitle: 'Use Casdoor SSO or local break-glass.',
+        passwordTab: 'Username & Password',
+        codeTab: 'One-Time Code',
+        usernameLabel: 'Username',
+        passwordLabel: 'Password',
+        codeLabel: 'One-time code',
+        rememberMeLabel: 'Stay signed in (14 days)',
+        submitLabel: 'Sign in',
+        submittingLabel: 'Signing in...',
+        oidcHeading: 'Casdoor SSO',
+        oidcReservedBadge: 'Reserved',
+        oidcEnabledBadge: 'Casdoor Ready',
+        oidcActionLabel: 'Continue with Casdoor',
+        oidcReservedHint: 'Reserved.',
+      }}
+      onSubmitPassword={() => undefined}
+      onSubmitCode={() => undefined}
+    />,
+  )
+
+  assert.match(html, /data-testid="auth-oidc-active-panel"/)
+  assert.match(html, /data-testid="auth-oidc-login-btn"/)
+  assert.match(html, /href="\/api\/v1\/auth\/oidc\/login"/)
+  assert.match(html, /data-testid="oidc-login-error"/)
+  assert.match(html, /data-testid="auth-trusted-origin-badge"/)
+})
+
 test('AuthLoginCard defaults to one-time code mode when password is not yet configured', () => {
   const html = renderToStaticMarkup(
     <AuthLoginCard
@@ -77,19 +121,25 @@ test('AuthLoginCard defaults to one-time code mode when password is not yet conf
   assert.match(html, /data-testid="auth-bootstrap-note"/)
 })
 
-test('AuthSecurityPanel renders local credential management and OIDC reservation details', () => {
+test('AuthSecurityPanel renders interactive OIDC editor with masked client secret when onSaveOidcConfig is provided', () => {
   const html = renderToStaticMarkup(
     <AuthSecurityPanel
       canManage={true}
       currentAuthMethod="login_code"
       users={[{ username: 'jerry', role: 'admin', updated_at: '2026-12-24T00:00:00Z' }]}
       oidc={{
-        enabled: false,
-        configured: false,
+        enabled: true,
+        configured: true,
         providerName: 'Casdoor',
-        status: 'reserved_not_configured',
+        issuer: 'https://door.example.com',
+        clientId: 'ftl-console',
+        hasClientSecret: true,
+        allowedUsers: ['jerry'],
+        allowedRoles: ['admin'],
+        status: 'enabled',
         protocol: 'oidc_authorization_code_pkce',
         callbackUrl: '/api/v1/auth/oidc/callback',
+        trustedPublicOrigin: 'https://console.example.com',
         breakGlassGuaranteed: true,
       }}
       configPathHint="~/.local/state/ftlnav-console/auth.json"
@@ -110,20 +160,24 @@ test('AuthSecurityPanel renders local credential management and OIDC reservation
         oidcCardTitle: 'Casdoor / OIDC SSO',
         oidcStatusLabel: 'Status',
         oidcReservedBadge: 'Reserved',
+        oidcEnabledBadge: 'Enabled',
         oidcProtocolLabel: 'Protocol',
         oidcCallbackLabel: 'Callback URI',
         oidcConfigPathLabel: 'Config file',
         oidcBreakGlassLabel: 'Break-glass',
         oidcBreakGlassValue: 'Guaranteed',
-        oidcNotes: 'OIDC slot is reserved for future Casdoor SSO.',
+        oidcNotes: 'Standard OIDC with PKCE & JWKS.',
+        oidcClientSecretSavedPlaceholder: 'SECRET_MASKED_PLACEHOLDER',
         revokeOthersBtn: 'Revoke other sessions',
         revokeOthersSuccess: 'Revoked',
       }}
       onSavePassword={async () => undefined}
+      onSaveOidcConfig={async () => undefined}
     />,
   )
 
   assert.match(html, /data-testid="auth-security-panel"/)
-  assert.match(html, /jerry/)
-  assert.match(html, /oidc_authorization_code_pkce/)
+  assert.match(html, /data-testid="settings-oidc-form"/)
+  assert.match(html, /SECRET_MASKED_PLACEHOLDER/)
+  assert.match(html, /https:\/\/console\.example\.com/)
 })

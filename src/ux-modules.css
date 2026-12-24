@@ -1518,14 +1518,33 @@
   color: var(--dc-text, #eef2f8);
 }
 .dc-auth-oidc-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
   padding: 8px 12px;
   border-radius: 7px;
   border: 1px solid var(--dc-border, #2b3446);
   background: var(--dc-elevated, #222a3a);
   color: var(--dc-text, #eef2f8);
-  font-weight: 560;
-  font-size: 0.84rem;
+  font-weight: 600;
+  font-size: 0.85rem;
   cursor: pointer;
+}
+.dc-auth-oidc-btn-active {
+  border-color: var(--dc-accent, #5ea0ff);
+  background: color-mix(in srgb, var(--dc-accent, #5ea0ff) 16%, var(--dc-elevated, #222a3a));
+}
+.dc-auth-oidc-top {
+  padding-top: 0;
+  padding-bottom: 12px;
+  border-top: none;
+  border-bottom: 1px solid var(--dc-border, #2b3446);
+}
+.dc-auth-two-col {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
 }
 .dc-auth-oidc-hint {
   margin: 0;
