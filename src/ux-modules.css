@@ -330,15 +330,44 @@
 .dc-modal-lg { inline-size: min(100%, 760px); }
 .dc-modal-header, .dc-drawer-header {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 14px 16px;
+  padding: 13px 16px;
   border-bottom: 1px solid var(--dc-border);
 }
-.dc-modal-title { margin: 0; font-size: 1.05rem; }
-.dc-modal-subtitle { margin: 4px 0 0; font-size: 0.84rem; color: var(--dc-muted); }
-.dc-modal-body, .dc-drawer-body { padding: 14px 16px; overflow-y: auto; overflow-x: clip; min-inline-size: 0; flex: 1 1 auto; }
+.dc-modal-header > div, .dc-drawer-header > div { min-inline-size: 0; }
+.dc-modal-header .dc-icon-button, .dc-drawer-header .dc-icon-button {
+  inline-size: 30px;
+  min-block-size: 30px;
+  border-radius: 6px;
+  background: transparent;
+  border-color: var(--dc-border);
+  color: var(--dc-muted);
+}
+.dc-modal-header .dc-icon-button:hover, .dc-drawer-header .dc-icon-button:hover {
+  color: var(--dc-text);
+  border-color: var(--dc-accent);
+  background: var(--dc-elevated);
+}
+.dc-modal-title { margin: 0; font-size: 1.02rem; line-height: 1.3; }
+.dc-modal-subtitle { margin: 3px 0 0; font-size: 0.79rem; color: var(--dc-muted); line-height: 1.35; }
+.dc-modal-body, .dc-drawer-body {
+  padding: 14px 16px;
+  overflow-y: auto;
+  overflow-x: clip;
+  min-inline-size: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.dc-modal-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-inline-size: 0;
+}
 .dc-modal-footer, .dc-drawer-footer {
   display: flex;
   align-items: center;
@@ -1597,6 +1626,245 @@
 .dc-auth-kv > div {
   display: grid;
   gap: 2px;
+}
+
+/* ============================================================================
+ * 0.5.0-rc.9 Authoritative Form, Checkbox, Callout, PlanCard & Toolbar Hygiene
+ * Enforces structural alignment across all consumers, skins, modals, and cards.
+ * ============================================================================ */
+:where(.dc-surface, .dc-app, .dc-app-shell, .dc-modal, .dc-drawer) :where(input[type="checkbox"], input[type="radio"]) {
+  inline-size: 16px !important;
+  block-size: 16px !important;
+  min-inline-size: 16px !important;
+  min-block-size: 16px !important;
+  max-inline-size: 16px !important;
+  flex: 0 0 16px !important;
+  padding: 0 !important;
+  margin: 0;
+  accent-color: var(--dc-accent);
+  cursor: pointer;
+}
+
+:where(.dc-surface, .dc-app, .dc-app-shell, .dc-modal, .dc-drawer) label:has(> input[type="checkbox"]),
+:where(.dc-surface, .dc-app, .dc-app-shell, .dc-modal, .dc-drawer) label:has(> input[type="radio"]) {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  color: var(--dc-text);
+}
+
+.dc-checkbox-field {
+  display: inline-flex !important;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  color: var(--dc-text);
+  font-size: 0.82rem;
+  line-height: 1.4;
+  user-select: none;
+  min-inline-size: 0;
+}
+.dc-checkbox-field.is-disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.dc-checkbox-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+}
+.dc-checkbox-label {
+  color: var(--dc-text);
+  overflow-wrap: anywhere;
+}
+.dc-checkbox-desc {
+  color: var(--dc-muted);
+  font-size: 0.76rem;
+}
+.dc-checkbox-chip {
+  padding: 4px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--dc-border);
+  background: var(--dc-elevated);
+  font-size: 0.79rem;
+  transition: border-color var(--dc-motion-fast) var(--dc-motion-ease),
+    background var(--dc-motion-fast) var(--dc-motion-ease);
+}
+.dc-checkbox-chip:hover:not(.is-disabled) {
+  border-color: var(--dc-accent);
+}
+.dc-checkbox-chip.is-checked {
+  border-color: color-mix(in srgb, var(--dc-accent) 65%, var(--dc-border));
+  background: color-mix(in srgb, var(--dc-accent) 12%, var(--dc-elevated));
+}
+.dc-checkbox-card {
+  display: flex !important;
+  inline-size: 100%;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--dc-card-radius, 6px);
+  border: 1px solid var(--dc-border);
+  background: var(--dc-elevated);
+  transition: border-color var(--dc-motion-fast) var(--dc-motion-ease),
+    background var(--dc-motion-fast) var(--dc-motion-ease);
+}
+.dc-checkbox-card > input[type="checkbox"] {
+  margin-block-start: 2px;
+}
+.dc-checkbox-card:hover:not(.is-disabled) {
+  border-color: color-mix(in srgb, var(--dc-accent) 55%, var(--dc-border));
+}
+.dc-checkbox-card.is-checked {
+  border-color: var(--dc-accent);
+  background: color-mix(in srgb, var(--dc-accent) 10%, var(--dc-elevated));
+}
+
+.dc-callout {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--dc-card-radius, 6px);
+  border: 1px solid var(--dc-border);
+  border-inline-start-width: 3px;
+  background: var(--dc-elevated);
+  color: var(--dc-text);
+  font-size: 0.82rem;
+  line-height: 1.45;
+  min-inline-size: 0;
+}
+.dc-callout-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 16px;
+  margin-block-start: 2px;
+}
+.dc-callout-body {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.dc-callout-title {
+  font-weight: 650;
+  line-height: 1.35;
+}
+.dc-callout-content {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.dc-callout-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+:where(.dc-callout, .alert-box, .banner) :where(p, ul, ol) {
+  margin: 0;
+}
+:where(.dc-callout, .alert-box, .banner) :where(ul, ol) {
+  padding-inline-start: 18px;
+  display: grid;
+  gap: 3px;
+}
+:where(.dc-callout, .alert-box, .banner) > svg {
+  flex: 0 0 auto;
+  margin-block-start: 2px;
+}
+.dc-callout-info {
+  border-color: color-mix(in srgb, var(--dc-blue) 45%, var(--dc-border));
+  border-inline-start-color: var(--dc-blue);
+  background: color-mix(in srgb, var(--dc-blue) 9%, var(--dc-elevated));
+}
+.dc-callout-info .dc-callout-icon,
+.dc-callout-info .dc-callout-title {
+  color: var(--dc-blue);
+}
+.dc-callout-success {
+  border-color: color-mix(in srgb, var(--dc-success) 45%, var(--dc-border));
+  border-inline-start-color: var(--dc-success);
+  background: color-mix(in srgb, var(--dc-success) 9%, var(--dc-elevated));
+}
+.dc-callout-success .dc-callout-icon,
+.dc-callout-success .dc-callout-title {
+  color: var(--dc-success);
+}
+.dc-callout-warning {
+  border-color: color-mix(in srgb, var(--dc-warning) 50%, var(--dc-border));
+  border-inline-start-color: var(--dc-warning);
+  background: color-mix(in srgb, var(--dc-warning) 10%, var(--dc-elevated));
+}
+.dc-callout-warning .dc-callout-icon,
+.dc-callout-warning .dc-callout-title {
+  color: var(--dc-warning);
+}
+.dc-callout-critical {
+  border-color: color-mix(in srgb, var(--dc-critical) 52%, var(--dc-border));
+  border-inline-start-color: var(--dc-critical);
+  background: color-mix(in srgb, var(--dc-critical) 11%, var(--dc-elevated));
+}
+.dc-callout-critical .dc-callout-icon,
+.dc-callout-critical .dc-callout-title {
+  color: var(--dc-critical);
+}
+
+.dc-plan-card {
+  margin: 0;
+  padding: 2px 12px;
+  border-radius: var(--dc-card-radius, 6px);
+  border: 1px solid var(--dc-border);
+  background: color-mix(in srgb, var(--dc-elevated) 72%, var(--dc-panel));
+  display: grid;
+  min-inline-size: 0;
+}
+.dc-plan-row {
+  display: grid;
+  grid-template-columns: minmax(104px, 138px) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 12px;
+  padding: 7px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--dc-border) 65%, transparent);
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+.dc-plan-row:last-child {
+  border-bottom: 0;
+}
+.dc-plan-row > dt {
+  color: var(--dc-muted);
+  font-weight: 550;
+}
+.dc-plan-row > dd {
+  margin: 0;
+  color: var(--dc-text);
+  overflow-wrap: anywhere;
+}
+.dc-plan-mono {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 0.78rem;
+}
+
+.dc-inline-form {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-inline-size: 0;
+}
+.dc-inline-form :where(input[type="text"], input[type="search"], input[type="password"], input[type="number"], select) {
+  width: auto;
+  flex: 1 1 135px;
+  min-inline-size: 105px;
+}
+.dc-inline-form :where(button, .dc-button, .btn) {
+  flex: 0 0 auto;
 }
 .dc-auth-kv dt {
   font-size: 0.76rem;

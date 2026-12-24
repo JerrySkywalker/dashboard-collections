@@ -496,3 +496,139 @@ export function PermissionBoundary({ allowed, title, reason, fallbackAction, chi
     </div>
   )
 }
+
+export type CalloutTone = 'info' | 'success' | 'warning' | 'critical'
+
+export interface CalloutProps {
+  tone?: CalloutTone
+  title?: ReactNode
+  icon?: ReactNode
+  actions?: ReactNode
+  role?: 'alert' | 'status'
+  testId?: string
+  className?: string
+  children?: ReactNode
+}
+
+function defaultCalloutIcon(tone: CalloutTone) {
+  switch (tone) {
+    case 'success':
+      return <CheckCircle2 size={16} aria-hidden="true" />
+    case 'warning':
+      return <AlertTriangle size={16} aria-hidden="true" />
+    case 'critical':
+      return <AlertCircle size={16} aria-hidden="true" />
+    default:
+      return <Info size={16} aria-hidden="true" />
+  }
+}
+
+export function Callout({
+  tone = 'info',
+  title,
+  icon,
+  actions,
+  role,
+  testId,
+  className,
+  children,
+}: CalloutProps) {
+  const effectiveRole = role ?? (tone === 'critical' || tone === 'warning' ? 'alert' : 'status')
+  return (
+    <div
+      className={['dc-callout', `dc-callout-${tone}`, className ?? ''].filter(Boolean).join(' ')}
+      role={effectiveRole}
+      data-tone={tone}
+      data-testid={testId}
+    >
+      <span className="dc-callout-icon" aria-hidden="true">
+        {icon ?? defaultCalloutIcon(tone)}
+      </span>
+      <div className="dc-callout-body">
+        {title && <strong className="dc-callout-title">{title}</strong>}
+        {children && <div className="dc-callout-content">{children}</div>}
+      </div>
+      {actions && <div className="dc-callout-actions">{actions}</div>}
+    </div>
+  )
+}
+
+export interface CheckboxFieldProps {
+  checked: boolean
+  onChange: (checked: boolean) => void
+  label: ReactNode
+  description?: ReactNode
+  variant?: 'inline' | 'chip' | 'card'
+  disabled?: boolean
+  testId?: string
+  inputTestId?: string
+  className?: string
+}
+
+export function CheckboxField({
+  checked,
+  onChange,
+  label,
+  description,
+  variant = 'inline',
+  disabled = false,
+  testId,
+  inputTestId,
+  className,
+}: CheckboxFieldProps) {
+  return (
+    <label
+      className={[
+        'dc-checkbox-field',
+        `dc-checkbox-${variant}`,
+        checked ? 'is-checked' : '',
+        disabled ? 'is-disabled' : '',
+        className ?? '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+      data-testid={testId}
+    >
+      <input
+        type="checkbox"
+        checked={checked}
+        disabled={disabled}
+        data-testid={inputTestId}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      <span className="dc-checkbox-copy">
+        <span className="dc-checkbox-label">{label}</span>
+        {description && <small className="dc-checkbox-desc">{description}</small>}
+      </span>
+    </label>
+  )
+}
+
+export interface PlanSummaryRow {
+  id?: string
+  label: ReactNode
+  value: ReactNode
+  mono?: boolean
+}
+
+export interface PlanSummaryListProps {
+  rows: readonly PlanSummaryRow[]
+  testId?: string
+  className?: string
+}
+
+export function PlanSummaryList({ rows, testId, className }: PlanSummaryListProps) {
+  return (
+    <dl
+      className={['dc-plan-card', className ?? ''].filter(Boolean).join(' ')}
+      data-testid={testId}
+    >
+      {rows.map((row, idx) => (
+        <div key={row.id ?? String(idx)} className="dc-plan-row">
+          <dt>{row.label}</dt>
+          <dd className={row.mono ? 'dc-plan-mono' : undefined}>{row.value}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
