@@ -12,6 +12,9 @@ import {
   DataTable,
   TimeSeriesChart,
   GraphView,
+  Callout,
+  CheckboxField,
+  PlanSummaryList,
 } from '../src/index.js'
 
 test('ResourceCoordinator coalesces concurrent fetches, preserves data on refresh, and rejects stale generation', async () => {
@@ -163,4 +166,39 @@ test('Wizard, SignalPulse, DataTable i18n, and TimeSeriesChart full-window bound
   )
   assert.match(graphHtml, /Build/)
   assert.match(graphHtml, /PlaneToggle/)
+
+  const calloutHtml = renderToStaticMarkup(
+    createElement(
+      Callout,
+      { tone: 'warning', title: 'Impact Warning', testId: 'test-callout' },
+      createElement('ul', null, createElement('li', null, 'Previous URL stops refreshing')),
+    ),
+  )
+  assert.match(calloutHtml, /dc-callout-warning/)
+  assert.match(calloutHtml, /Impact Warning/)
+  assert.match(calloutHtml, /Previous URL stops refreshing/)
+
+  const checkHtml = renderToStaticMarkup(
+    createElement(CheckboxField, {
+      checked: true,
+      variant: 'card',
+      label: 'Confirm mutation',
+      onChange: () => undefined,
+      inputTestId: 'confirm-cb',
+    }),
+  )
+  assert.match(checkHtml, /dc-checkbox-card/)
+  assert.match(checkHtml, /is-checked/)
+  assert.match(checkHtml, /Confirm mutation/)
+
+  const planHtml = renderToStaticMarkup(
+    createElement(PlanSummaryList, {
+      rows: [
+        { label: 'Action', value: 'Rotate URL' },
+        { label: 'Revision', value: 'rev:abc', mono: true },
+      ],
+    }),
+  )
+  assert.match(planHtml, /dc-plan-card/)
+  assert.match(planHtml, /dc-plan-mono/)
 })
