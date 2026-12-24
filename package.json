@@ -1,6 +1,6 @@
 {
   "name": "@dashboard-collections/framework",
-  "version": "0.5.0-rc.6",
+  "version": "0.5.0-rc.7",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -140,6 +140,10 @@
     "./geo": {
       "types": "./dist/geo.d.ts",
       "import": "./dist/geo.js"
+    },
+    "./auth": {
+      "types": "./dist/auth.d.ts",
+      "import": "./dist/auth.js"
     },
     "./styles.css": "./dist/styles.css"
   },
