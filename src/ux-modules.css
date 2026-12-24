@@ -114,6 +114,165 @@
   overflow-x: auto;
 }
 .dc-mobile-menu-trigger { display: none; }
+.dc-topbar-sidebar-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--dc-muted);
+}
+.dc-topbar-sidebar-toggle:hover {
+  color: var(--dc-text);
+  border-color: var(--dc-accent);
+}
+
+/* --- Generic WorkspaceSwitcher Popover (0.5.0-rc.10) --- */
+.dc-workspace-switcher {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.dc-workspace-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 32px;
+  padding: 4px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--dc-border);
+  background: var(--dc-elevated);
+  color: var(--dc-text);
+  font-size: 0.82rem;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color var(--dc-motion-fast) var(--dc-motion-ease),
+    background var(--dc-motion-fast) var(--dc-motion-ease);
+}
+.dc-workspace-trigger:hover,
+.dc-workspace-trigger-open {
+  border-color: var(--dc-accent);
+  background: color-mix(in srgb, var(--dc-accent) 10%, var(--dc-elevated));
+}
+.dc-workspace-trigger-label {
+  font-weight: 650;
+}
+.dc-workspace-role-pill {
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  background: color-mix(in srgb, var(--dc-accent) 15%, var(--dc-panel));
+  color: var(--dc-accent);
+  border: 1px solid color-mix(in srgb, var(--dc-accent) 35%, transparent);
+}
+.dc-workspace-chevron {
+  color: var(--dc-muted);
+  transition: transform var(--dc-motion-fast) var(--dc-motion-ease);
+}
+.dc-workspace-trigger-open .dc-workspace-chevron {
+  transform: rotate(180deg);
+}
+.dc-workspace-dot {
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: var(--dc-muted);
+}
+.dc-dot-healthy { background: var(--dc-success, #22c55e); box-shadow: 0 0 6px color-mix(in srgb, var(--dc-success, #22c55e) 55%, transparent); }
+.dc-dot-warning, .dc-dot-partial, .dc-dot-stale { background: var(--dc-warning, #f59e0b); }
+.dc-dot-critical, .dc-dot-unavailable, .dc-dot-permission-denied { background: var(--dc-critical, #ef4444); }
+.dc-workspace-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 80;
+  inline-size: min(92vw, 350px);
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--dc-accent) 40%, var(--dc-border));
+  background: var(--dc-panel);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.dc-workspace-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px 6px;
+  border-bottom: 1px solid var(--dc-border);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--dc-muted);
+}
+.dc-workspace-popover-meta {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 0.72rem;
+  color: var(--dc-accent);
+}
+.dc-workspace-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.dc-workspace-row {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  border-radius: 7px;
+  border: 1px solid var(--dc-border);
+  background: var(--dc-elevated);
+  overflow: hidden;
+}
+.dc-workspace-row-active {
+  border-color: color-mix(in srgb, var(--dc-accent) 65%, var(--dc-border));
+  background: color-mix(in srgb, var(--dc-accent) 12%, var(--dc-elevated));
+}
+.dc-workspace-option {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--dc-text);
+  text-align: left;
+  cursor: pointer;
+}
+.dc-workspace-option:hover {
+  background: color-mix(in srgb, var(--dc-accent) 8%, transparent);
+}
+.dc-workspace-option-main {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.85rem;
+}
+.dc-workspace-option-sub {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-inline-start: 15px;
+  font-size: 0.73rem;
+  color: var(--dc-muted);
+}
+.dc-workspace-item-meta {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 0.72rem;
+}
+.dc-workspace-inline-action {
+  display: flex;
+  align-items: center;
+  padding-inline-end: 6px;
+  border-inline-start: 1px solid var(--dc-border);
+}
 
 .dc-shell-status-strip {
   display: flex;
@@ -690,6 +849,23 @@
 .dc-graph-node-badge { fill: var(--dc-accent); font-size: 10px; font-weight: 600; }
 .dc-graph-edge-label { fill: var(--dc-muted); font-size: 10px; }
 .dc-graph-edge-flowing { animation: dcDashFlow 1.2s linear infinite; }
+.dc-graph-group-box {
+  fill: color-mix(in srgb, var(--dc-accent) 6%, var(--dc-elevated));
+  fill-opacity: 0.65;
+}
+.dc-graph-group-title {
+  fill: var(--dc-text);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+.dc-graph-group-badge {
+  fill: var(--dc-accent);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
 
 /* --- EventTimeline, AlertList, DiagnosticsPanel --- */
 .dc-timeline-list, .dc-alert-list, .dc-diagnostics-list {
@@ -1248,8 +1424,20 @@
   cursor: pointer;
   white-space: nowrap;
 }
-.dc-geo-controls button:hover {
+.dc-geo-controls button:hover:not(:disabled) {
   border-color: var(--dc-accent);
+}
+.dc-geo-controls button:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+.dc-geo-controls button.dc-geo-btn-active {
+  border-color: color-mix(in srgb, #fbbf24 55%, var(--dc-accent));
+  background: color-mix(in srgb, #fbbf24 12%, var(--dc-elevated));
+}
+.dc-geo-zoom-readout {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 0.72rem;
 }
 .dc-geo-proj-toggle {
   display: inline-flex;
@@ -1278,20 +1466,70 @@
   width: 100%;
   overflow: hidden;
   border: 1px solid var(--dc-border);
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--dc-canvas) 92%, var(--dc-accent) 3%);
+  border-radius: 8px;
+  background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--dc-elevated) 40%, var(--dc-canvas)) 0%, var(--dc-canvas) 100%);
+}
+.dc-geo-canvas-wrap.dc-geo-draggable {
+  cursor: grab;
+}
+.dc-geo-canvas-wrap.dc-geo-draggable:active {
+  cursor: grabbing;
 }
 .dc-geo-svg {
   display: block;
   width: 100%;
   height: 100%;
-  transition: transform 160ms ease;
+  user-select: none;
+  touch-action: none;
 }
-.dc-geo-graticule line {
+.dc-geo-graticule line,
+.dc-geo-graticule path {
   stroke: var(--dc-border);
   stroke-width: 0.6;
   stroke-dasharray: 3 5;
-  opacity: 0.45;
+  opacity: 0.42;
+}
+.dc-geo-globe-atmo {
+  fill: none;
+  stroke: color-mix(in srgb, var(--dc-accent) 42%, #38bdf8);
+  stroke-width: 2;
+  stroke-opacity: 0.25;
+}
+.dc-geo-globe-rim {
+  stroke: color-mix(in srgb, var(--dc-accent) 55%, var(--dc-border));
+  stroke-width: 1.25;
+  stroke-opacity: 0.72;
+}
+.dc-geo-night-shade {
+  fill: #040711;
+  fill-opacity: 0.44;
+  pointer-events: none;
+}
+.dc-geo-terminator-line {
+  fill: none;
+  stroke: color-mix(in srgb, #fbbf24 55%, var(--dc-accent));
+  stroke-width: 1.1;
+  stroke-opacity: 0.62;
+  stroke-dasharray: 4 4;
+  pointer-events: none;
+}
+.dc-geo-hud-stamp {
+  position: absolute;
+  right: 10px;
+  top: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: 5px;
+  border: 1px solid color-mix(in srgb, var(--dc-border) 80%, transparent);
+  background: color-mix(in srgb, var(--dc-canvas) 78%, transparent);
+  backdrop-filter: blur(4px);
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 0.69rem;
+  letter-spacing: 0.03em;
+  color: var(--dc-muted);
+  pointer-events: none;
 }
 .dc-geo-land path {
   fill: color-mix(in srgb, var(--dc-elevated) 82%, var(--dc-accent) 6%);
@@ -1336,15 +1574,88 @@
   position: absolute;
   left: 12px;
   bottom: 12px;
+  min-inline-size: 210px;
+  max-inline-size: min(320px, calc(100% - 24px));
   display: grid;
-  gap: 2px;
-  padding: 7px 10px;
-  border-radius: 6px;
-  border: 1px solid var(--dc-accent);
-  background: color-mix(in srgb, var(--dc-panel) 95%, transparent);
-  font-size: 0.78rem;
+  gap: 4px;
+  padding: 8px 11px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--dc-accent) 70%, var(--dc-border));
+  background: color-mix(in srgb, var(--dc-canvas) 88%, var(--dc-panel) 12%);
+  backdrop-filter: blur(6px);
+  font-size: 0.77rem;
   pointer-events: none;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+}
+.dc-geo-tooltip-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.dc-geo-tooltip-role {
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  background: color-mix(in srgb, var(--dc-accent) 18%, transparent);
+  color: var(--dc-accent);
+}
+.dc-geo-solar-pill {
+  margin-inline-start: auto;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 0.66rem;
+  font-weight: 650;
+}
+.dc-solar-day {
+  color: #fbbf24;
+  background: rgba(251, 191, 36, 0.14);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+}
+.dc-solar-twilight {
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+}
+.dc-solar-night {
+  color: #a5b4fc;
+  background: rgba(165, 180, 252, 0.12);
+  border: 1px solid rgba(165, 180, 252, 0.3);
+}
+.dc-geo-tooltip-time {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--dc-elevated) 75%, transparent);
+  border: 1px solid color-mix(in srgb, var(--dc-border) 75%, transparent);
+}
+.dc-geo-tooltip-time-label {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 0.65rem;
+  letter-spacing: 0.06em;
+  color: var(--dc-muted);
+}
+.dc-geo-tooltip-time code {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 0.76rem;
+  font-weight: 650;
+  color: var(--dc-text);
+}
+.dc-geo-tooltip-region {
+  color: var(--dc-text);
+  font-size: 0.76rem;
+}
+.dc-geo-tooltip-coords {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 0.68rem;
+  color: var(--dc-muted);
 }
 .dc-geo-legend {
   display: flex;
@@ -1879,6 +2190,7 @@
 /* --- 390px Responsive Mobile Breakpoint --- */
 @media (max-width: 840px) {
   .dc-mobile-menu-trigger { display: inline-flex; min-block-size: 44px; min-inline-size: 44px; }
+  .dc-topbar-sidebar-toggle { display: none; }
   .dc-shell-sidebar-desktop { display: none; }
   .dc-shell-topbar-nav { display: none; }
   .dc-shell-minimal-nav { display: none; }
