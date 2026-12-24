@@ -1,6 +1,7 @@
-import { ChevronLeft, ChevronRight, Menu, X } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, Menu, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import type { SkinShellKind } from './motion.js'
+import { StatusBadge, type SemanticStatus } from './overlays.js'
 
 export interface ShellNavItem {
   id: string
@@ -156,6 +157,8 @@ export interface CollapsibleSidebarProps {
   expandLabel?: string
   ariaLabel?: string
   storageKey?: string
+  /** Whether to render the top header collapse button inside the sidebar rail itself. Defaults to true when standalone; AppShell sets false and places a clean toggle in the topbar brand cluster. */
+  showHeaderToggle?: boolean
 }
 
 export function CollapsibleSidebar({
@@ -171,6 +174,7 @@ export function CollapsibleSidebar({
   expandLabel = 'Expand sidebar',
   ariaLabel = 'Sidebar navigation',
   storageKey,
+  showHeaderToggle = true,
 }: CollapsibleSidebarProps) {
   const toggle = useCallback(() => {
     const next = !collapsed
@@ -186,20 +190,24 @@ export function CollapsibleSidebar({
       data-collapsed={collapsed ? 'true' : 'false'}
       aria-label={ariaLabel}
     >
-      <div className="dc-sidebar-header">
-        {brand && <div className="dc-sidebar-brand">{brand}</div>}
-        <button
-          type="button"
-          className="dc-icon-button dc-sidebar-toggle"
-          onClick={toggle}
-          aria-expanded={!collapsed}
-          aria-label={collapsed ? expandLabel : collapseLabel}
-          title={collapsed ? expandLabel : collapseLabel}
-          data-testid="sidebar-collapse-toggle"
-        >
-          {collapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
-        </button>
-      </div>
+      {(brand || showHeaderToggle) && (
+        <div className="dc-sidebar-header">
+          {brand && <div className="dc-sidebar-brand">{brand}</div>}
+          {showHeaderToggle && (
+            <button
+              type="button"
+              className="dc-icon-button dc-sidebar-toggle"
+              onClick={toggle}
+              aria-expanded={!collapsed}
+              aria-label={collapsed ? expandLabel : collapseLabel}
+              title={collapsed ? expandLabel : collapseLabel}
+              data-testid="sidebar-collapse-toggle"
+            >
+              {collapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
+            </button>
+          )}
+        </div>
+      )}
       <div className="dc-sidebar-scroll">
         <NavRail
           items={items}
@@ -213,6 +221,137 @@ export function CollapsibleSidebar({
       </div>
       {footer && <div className="dc-sidebar-footer">{footer}</div>}
     </aside>
+  )
+}
+
+export interface WorkspaceSwitcherItem {
+  id: string
+  label: string
+  roleBadge?: string
+  status?: SemanticStatus
+  statusLabel?: string
+  meta?: string
+  inlineAction?: ReactNode
+}
+
+export interface WorkspaceSwitcherProps {
+  items: readonly WorkspaceSwitcherItem[]
+  activeId: string
+  onSelect: (id: string) => void
+  summaryTitle?: string
+  summaryMeta?: string
+  ariaLabel?: string
+  testId?: string
+}
+
+export function WorkspaceSwitcher({
+  items,
+  activeId,
+  onSelect,
+  summaryTitle,
+  summaryMeta,
+  ariaLabel = 'Switch workspace instance',
+  testId = 'instance-switcher',
+}: WorkspaceSwitcherProps) {
+  const [open, setOpen] = useState(false)
+  const wrapRef = useRef<HTMLDivElement>(null)
+  const active = items.find((i) => i.id === activeId) ?? items[0]
+
+  useEffect(() => {
+    if (!open || typeof window === 'undefined') return
+    const onPointerDown = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        setOpen(false)
+      }
+    }
+    const onKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    window.addEventListener('mousedown', onPointerDown)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('mousedown', onPointerDown)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [open])
+
+  if (items.length === 0 || !active) return null
+
+  return (
+    <div className="dc-workspace-switcher" ref={wrapRef}>
+      <button
+        type="button"
+        className={['dc-workspace-trigger', open ? 'dc-workspace-trigger-open' : ''].filter(Boolean).join(' ')}
+        aria-label={ariaLabel}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        data-testid={testId}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <span className={`dc-workspace-dot dc-dot-${active.status ?? 'unknown'}`} aria-hidden="true" />
+        <strong className="dc-workspace-trigger-label">{active.label}</strong>
+        {active.roleBadge && <span className="dc-workspace-role-pill">{active.roleBadge}</span>}
+        <ChevronDown size={14} className="dc-workspace-chevron" aria-hidden="true" />
+      </button>
+
+      {open && (
+        <div
+          className="dc-workspace-popover"
+          role="dialog"
+          aria-label={summaryTitle ?? ariaLabel}
+          data-testid={`${testId}-menu`}
+        >
+          {(summaryTitle || summaryMeta) && (
+            <header className="dc-workspace-popover-head">
+              {summaryTitle && <span>{summaryTitle}</span>}
+              {summaryMeta && <span className="dc-workspace-popover-meta">{summaryMeta}</span>}
+            </header>
+          )}
+          <div className="dc-workspace-list">
+            {items.map((item) => {
+              const isSelected = item.id === active.id
+              return (
+                <div
+                  key={item.id}
+                  className={['dc-workspace-row', isSelected ? 'dc-workspace-row-active' : ''].filter(Boolean).join(' ')}
+                >
+                  <button
+                    type="button"
+                    className="dc-workspace-option"
+                    aria-current={isSelected ? 'true' : undefined}
+                    data-testid={`workspace-option-${item.id}`}
+                    onClick={() => {
+                      onSelect(item.id)
+                      setOpen(false)
+                    }}
+                  >
+                    <span className="dc-workspace-option-main">
+                      <span className={`dc-workspace-dot dc-dot-${item.status ?? 'unknown'}`} aria-hidden="true" />
+                      <strong>{item.label}</strong>
+                      {item.roleBadge && <span className="dc-workspace-role-pill">{item.roleBadge}</span>}
+                    </span>
+                    <span className="dc-workspace-option-sub">
+                      {item.statusLabel && (
+                        <StatusBadge status={item.status ?? 'unknown'} label={item.statusLabel} />
+                      )}
+                      {item.meta && <span className="dc-workspace-item-meta">{item.meta}</span>}
+                    </span>
+                  </button>
+                  {item.inlineAction && (
+                    <div
+                      className="dc-workspace-inline-action"
+                      onClick={() => setOpen(false)}
+                    >
+                      {item.inlineAction}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -333,6 +472,25 @@ export function AppShell({
           >
             <Menu size={18} />
           </button>
+          {usesSidebar && (
+            <button
+              type="button"
+              className="dc-icon-button dc-topbar-sidebar-toggle"
+              onClick={() => {
+                const next = !collapsed
+                setCollapsed(next)
+                if (sidebarStorageKey && typeof window !== 'undefined') {
+                  try { window.localStorage.setItem(sidebarStorageKey, next ? '1' : '0') } catch { /* ignore */ }
+                }
+              }}
+              aria-expanded={!collapsed}
+              aria-label={collapsed ? expandSidebarLabel : collapseSidebarLabel}
+              title={collapsed ? expandSidebarLabel : collapseSidebarLabel}
+              data-testid="sidebar-collapse-toggle"
+            >
+              {collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+            </button>
+          )}
           {brand && <div className="dc-shell-brand">{brand}</div>}
         </div>
         {layout === 'topbar' && (
@@ -364,6 +522,7 @@ export function AppShell({
               collapseLabel={collapseSidebarLabel}
               expandLabel={expandSidebarLabel}
               storageKey={sidebarStorageKey}
+              showHeaderToggle={false}
             />
           </div>
         )}

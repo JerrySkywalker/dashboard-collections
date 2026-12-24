@@ -164,6 +164,33 @@ test('computeGraphLayout handles DAG, cycles, multi-edges, isolated nodes, and b
   const html = renderToStaticMarkup(<GraphView title="Task DAG" nodes={nodes} edges={edges} motion="off" />)
   assert.match(html, /Task DAG/)
   assert.doesNotMatch(html, /dc-graph-edge-flowing/, 'edges without positive flow must stay static')
+
+  // Domain container groups + explicit column layers (even for zero-degree idle client nodes)
+  const domainNodes = [
+    { id: 'c-active', label: 'ZenBook Duo', kind: 'CLIENT', status: 'healthy' as const, layer: 0, order: 0 },
+    { id: 'c-idle', label: 'Skyforge', kind: 'CLIENT', status: 'unknown' as const, layer: 0, order: 1 },
+    { id: 'o-1', label: 'Bay 94', kind: 'OUTPOST', status: 'healthy' as const, layer: 1 },
+    { id: 'o-2', label: 'Pad 327', kind: 'OUTPOST', status: 'healthy' as const, layer: 1 },
+    { id: 'egress', label: 'Egress', kind: 'EGRESS', status: 'healthy' as const, layer: 2 },
+  ]
+  const domainEdges = [
+    { id: 'link-1', from: 'c-active', to: 'o-1', status: 'healthy' as const, flow: 1024 },
+    { id: 'link-2', from: 'o-1', to: 'egress', status: 'healthy' as const, flow: 1024 },
+  ]
+  const domainGroups = [
+    { id: 'hub-domain', label: 'Hub · Mos Eisley', badge: 'HUB', status: 'info' as const, nodeIds: ['o-1', 'o-2'] },
+  ]
+  const groupedLayout = computeGraphLayout(domainNodes, domainEdges, { groups: domainGroups })
+  assert.equal(groupedLayout.groups.length, 1)
+  const idlePos = groupedLayout.nodes.find((p) => p.node.id === 'c-idle')
+  const activePos = groupedLayout.nodes.find((p) => p.node.id === 'c-active')
+  assert.equal(idlePos?.layer, 0, 'explicit layer=0 keeps zero-edge idle client in left column')
+  assert.equal(idlePos?.x, activePos?.x, 'both active and idle clients align in column 0')
+  const groupHtml = renderToStaticMarkup(
+    <GraphView title="Data Plane" nodes={domainNodes} edges={domainEdges} groups={domainGroups} motion="off" />,
+  )
+  assert.match(groupHtml, /dc-graph-group/)
+  assert.match(groupHtml, /Hub · Mos Eisley/)
 })
 
 test('LiveDataSource generic fixture supports snapshot, delta, stale, pause, fault, and epoch reset', () => {

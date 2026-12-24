@@ -10,7 +10,28 @@ export interface GraphNode {
   statusLabel?: string
   subtitle?: string
   badge?: string
+  /** Optional explicit column layer (0, 1, 2, ...). Keeps even zero-degree nodes aligned in their semantic column. */
+  layer?: number
+  /** Optional intra-column row sort priority (lower renders higher). */
+  order?: number
   metadata?: Readonly<Record<string, string | number | boolean | null | undefined>>
+}
+
+export interface GraphGroup {
+  id: string
+  label: string
+  subtitle?: string
+  badge?: string
+  status?: SemanticStatus
+  nodeIds: readonly string[]
+}
+
+export interface PositionedGroup {
+  group: GraphGroup
+  x: number
+  y: number
+  width: number
+  height: number
 }
 
 export interface GraphEdge {
@@ -48,6 +69,7 @@ export interface PositionedEdge {
 export interface GraphLayoutResult {
   nodes: PositionedNode[]
   edges: PositionedEdge[]
+  groups: PositionedGroup[]
   width: number
   height: number
   hasCycles: boolean
@@ -62,6 +84,7 @@ export interface GraphLayoutOptions {
   nodeHeight?: number
   horizontalGap?: number
   verticalGap?: number
+  groups?: readonly GraphGroup[]
 }
 
 /**
@@ -78,11 +101,13 @@ export function computeGraphLayout(
 ): GraphLayoutResult {
   const maxNodes = options.maxNodes ?? 80
   const maxEdges = options.maxEdges ?? 240
-  const nodeWidth = options.nodeWidth ?? 172
+  const nodeWidth = options.nodeWidth ?? 186
   const nodeHeight = options.nodeHeight ?? 62
   const horizontalGap = options.horizontalGap ?? 164
-  const verticalGap = options.verticalGap ?? 62
+  const verticalGap = options.verticalGap ?? 54
   const pad = 32
+  const hasGroupDefs = Boolean(options.groups && options.groups.length > 0)
+  const topPad = hasGroupDefs ? pad + 36 : pad
 
   const sortedNodes = [...rawNodes].sort((a, b) => a.id.localeCompare(b.id))
   const truncatedNodes = Math.max(0, sortedNodes.length - maxNodes)
@@ -95,7 +120,7 @@ export function computeGraphLayout(
   const truncatedEdges = Math.max(0, validEdges.length - maxEdges)
   const keptEdges = validEdges.slice(0, maxEdges)
 
-  // Track degree to separate isolated nodes cleanly.
+  // Track degree to separate isolated nodes cleanly (unless pinned to an explicit semantic layer).
   const degree = new Map<string, number>()
   const outgoing = new Map<string, string[]>()
   const incoming = new Map<string, number>()
@@ -113,30 +138,52 @@ export function computeGraphLayout(
     }
   }
 
-  const connected = keptNodes.filter((n) => (degree.get(n.id) ?? 0) > 0)
-  const isolated = keptNodes.filter((n) => (degree.get(n.id) ?? 0) === 0)
+  const hasExplicitLayer = (n: GraphNode) =>
+    typeof n.layer === 'number' && Number.isFinite(n.layer) && n.layer >= 0
+
+  const layeredOrConnected = keptNodes.filter(
+    (n) => hasExplicitLayer(n) || (degree.get(n.id) ?? 0) > 0,
+  )
+  const isolated = keptNodes.filter(
+    (n) => !hasExplicitLayer(n) && (degree.get(n.id) ?? 0) === 0,
+  )
 
   // Kahn's topological layering for acyclic core + deterministic fallback for cycles.
   const inDeg = new Map(incoming)
   const layerMap = new Map<string, number>()
-  const queue = connected.filter((n) => (inDeg.get(n.id) ?? 0) === 0).map((n) => n.id).sort()
+  for (const n of layeredOrConnected) {
+    if (hasExplicitLayer(n)) {
+      layerMap.set(n.id, Math.floor(n.layer!))
+    }
+  }
+  const queue = layeredOrConnected
+    .filter((n) => (inDeg.get(n.id) ?? 0) === 0)
+    .map((n) => n.id)
+    .sort()
   const visited = new Set<string>()
-  for (const id of queue) layerMap.set(id, 0)
+  for (const id of queue) {
+    if (!layerMap.has(id)) layerMap.set(id, 0)
+  }
 
   while (queue.length > 0) {
     const id = queue.shift()!
     visited.add(id)
     const curLayer = layerMap.get(id) ?? 0
     for (const nxt of outgoing.get(id) ?? []) {
-      layerMap.set(nxt, Math.max(layerMap.get(nxt) ?? 0, curLayer + 1))
+      const nodeObj = keptNodes.find((x) => x.id === nxt)
+      if (!nodeObj || !hasExplicitLayer(nodeObj)) {
+        layerMap.set(nxt, Math.max(layerMap.get(nxt) ?? 0, curLayer + 1))
+      }
       const rem = (inDeg.get(nxt) ?? 1) - 1
       inDeg.set(nxt, rem)
       if (rem === 0) queue.push(nxt)
     }
   }
 
-  const remaining = connected.filter((n) => !visited.has(n.id))
-  const hasCycles = remaining.length > 0 || keptEdges.some((e) => e.from === e.to)
+  const remaining = layeredOrConnected.filter((n) => !visited.has(n.id) && !hasExplicitLayer(n))
+  const hasCycles =
+    layeredOrConnected.some((n) => !visited.has(n.id) && (degree.get(n.id) ?? 0) > 0) ||
+    keptEdges.some((e) => e.from === e.to)
   if (remaining.length > 0) {
     const baseLayer = layerMap.size > 0 ? Math.max(...layerMap.values()) + 1 : 0
     remaining.forEach((n, idx) => {
@@ -145,7 +192,7 @@ export function computeGraphLayout(
   }
 
   const columns = new Map<number, GraphNode[]>()
-  for (const n of connected) {
+  for (const n of layeredOrConnected) {
     const col = layerMap.get(n.id) ?? 0
     const list = columns.get(col) ?? []
     list.push(n)
@@ -155,14 +202,19 @@ export function computeGraphLayout(
   const sortedColKeys = Array.from(columns.keys()).sort((a, b) => a - b)
   const positioned = new Map<string, PositionedNode>()
   let maxX = pad
-  let maxY = pad
+  let maxY = topPad
 
   sortedColKeys.forEach((colKey, colIdx) => {
     const list = columns.get(colKey)!
-    list.sort((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id))
+    list.sort(
+      (a, b) =>
+        (a.order ?? 0) - (b.order ?? 0) ||
+        a.label.localeCompare(b.label) ||
+        a.id.localeCompare(b.id),
+    )
     list.forEach((node, rowIdx) => {
       const x = pad + colIdx * (nodeWidth + horizontalGap)
-      const y = pad + rowIdx * (nodeHeight + verticalGap)
+      const y = topPad + rowIdx * (nodeHeight + verticalGap)
       positioned.set(node.id, { node, x, y, width: nodeWidth, height: nodeHeight, layer: colIdx })
       maxX = Math.max(maxX, x + nodeWidth)
       maxY = Math.max(maxY, y + nodeHeight)
@@ -171,7 +223,7 @@ export function computeGraphLayout(
 
   // Place isolated nodes neatly in a bottom row.
   if (isolated.length > 0) {
-    const baseY = connected.length > 0 ? maxY + verticalGap * 1.5 : pad
+    const baseY = layeredOrConnected.length > 0 ? maxY + verticalGap * 1.5 : topPad
     const colsPerRow = Math.max(2, sortedColKeys.length || 3)
     isolated.forEach((node, idx) => {
       const col = idx % colsPerRow
@@ -182,6 +234,27 @@ export function computeGraphLayout(
       maxX = Math.max(maxX, x + nodeWidth)
       maxY = Math.max(maxY, y + nodeHeight)
     })
+  }
+
+  const positionedGroups: PositionedGroup[] = []
+  for (const g of options.groups ?? []) {
+    const members = g.nodeIds
+      .map((id) => positioned.get(id))
+      .filter((m): m is PositionedNode => Boolean(m))
+    if (members.length === 0) continue
+    const gx = Math.max(8, Math.min(...members.map((m) => m.x)) - 18)
+    const gy = Math.max(8, Math.min(...members.map((m) => m.y)) - 38)
+    const gx2 = Math.max(...members.map((m) => m.x + m.width)) + 18
+    const gy2 = Math.max(...members.map((m) => m.y + m.height)) + 16
+    positionedGroups.push({
+      group: g,
+      x: gx,
+      y: gy,
+      width: gx2 - gx,
+      height: gy2 - gy,
+    })
+    maxX = Math.max(maxX, gx2)
+    maxY = Math.max(maxY, gy2)
   }
 
   // Group multi-edges between same unordered pair for curve offsets.
@@ -211,6 +284,7 @@ export function computeGraphLayout(
   return {
     nodes: Array.from(positioned.values()),
     edges: positionedEdges,
+    groups: positionedGroups,
     width: Math.max(360, maxX + pad),
     height: Math.max(200, maxY + pad),
     hasCycles,
@@ -242,6 +316,7 @@ export interface GraphViewProps {
   title?: string
   nodes: readonly GraphNode[]
   edges: readonly GraphEdge[]
+  groups?: readonly GraphGroup[]
   selectedNodeId?: string | null
   selectedEdgeId?: string | null
   onSelectNode?: (node: GraphNode) => void
@@ -263,6 +338,7 @@ export function GraphView({
   title,
   nodes,
   edges,
+  groups,
   selectedNodeId,
   selectedEdgeId,
   onSelectNode,
@@ -283,23 +359,28 @@ export function GraphView({
   const [listMode, setListMode] = useState(false)
 
   // Decouple stable geometry from live telemetry/status updates:
-  // recompute layout coordinates ONLY when topology (node IDs or edge endpoints) changes.
+  // recompute layout coordinates ONLY when topology (node IDs, layers, groups, or edge endpoints) changes.
   const topologyKey = useMemo(() => {
-    const nKey = nodes.map((n) => n.id).sort().join('|')
+    const nKey = nodes.map((n) => `${n.id}@${n.layer ?? ''}:${n.order ?? ''}`).sort().join('|')
     const eKey = edges.map((e) => `${e.id}:${e.from}->${e.to}`).sort().join('|')
-    return `${maxNodes}:${maxEdges}::${nKey}::${eKey}`
-  }, [nodes, edges, maxNodes, maxEdges])
+    const gKey = (groups ?? [])
+      .map((g) => `${g.id}:[${[...g.nodeIds].sort().join(',')}]`)
+      .sort()
+      .join('|')
+    return `${maxNodes}:${maxEdges}::${nKey}::${eKey}::${gKey}`
+  }, [nodes, edges, groups, maxNodes, maxEdges])
 
   const baseLayout = useMemo(
-    () => computeGraphLayout(nodes, edges, { maxNodes, maxEdges }),
+    () => computeGraphLayout(nodes, edges, { maxNodes, maxEdges, groups }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [topologyKey],
   )
 
-  // Re-hydrate latest node/edge data (rates, status, labels, metadata) onto frozen geometry.
+  // Re-hydrate latest node/edge/group data (rates, status, labels, metadata) onto frozen geometry.
   const layout = useMemo(() => {
     const nodeById = new Map(nodes.map((n) => [n.id, n]))
     const edgeById = new Map(edges.map((e) => [e.id, e]))
+    const groupById = new Map((groups ?? []).map((g) => [g.id, g]))
     const hydratedNodes = baseLayout.nodes.map((pn) => ({
       ...pn,
       node: nodeById.get(pn.node.id) ?? pn.node,
@@ -311,12 +392,17 @@ export function GraphView({
       from: posById.get(pe.from.node.id) ?? pe.from,
       to: posById.get(pe.to.node.id) ?? pe.to,
     }))
+    const hydratedGroups = baseLayout.groups.map((pg) => ({
+      ...pg,
+      group: groupById.get(pg.group.id) ?? pg.group,
+    }))
     return {
       ...baseLayout,
       nodes: hydratedNodes,
       edges: hydratedEdges,
+      groups: hydratedGroups,
     }
-  }, [baseLayout, nodes, edges])
+  }, [baseLayout, nodes, edges, groups])
 
   const handleNodeKey = (event: KeyboardEvent<SVGGElement>, idx: number) => {
     const count = layout.nodes.length
@@ -436,6 +522,46 @@ export function GraphView({
               </marker>
             </defs>
 
+            {layout.groups.map(({ group, x, y, width, height }) => {
+              const gStroke = edgeStrokeColor(group.status ?? 'info')
+              return (
+                <g
+                  key={group.id}
+                  className="dc-graph-group"
+                  data-group-id={group.id}
+                  transform={`translate(${x}, ${y})`}
+                >
+                  <rect
+                    width={width}
+                    height={height}
+                    rx={12}
+                    className="dc-graph-group-box"
+                    stroke={gStroke}
+                    strokeWidth={1.4}
+                    strokeDasharray="7 4"
+                  />
+                  <line
+                    x1={10}
+                    y1={28}
+                    x2={width - 10}
+                    y2={28}
+                    stroke={gStroke}
+                    strokeOpacity={0.28}
+                    strokeWidth={1}
+                  />
+                  <circle cx={15} cy={15} r={4} fill={gStroke} />
+                  <text x={25} y={19} className="dc-graph-group-title">
+                    {group.label}
+                  </text>
+                  {group.badge && (
+                    <text x={width - 12} y={19} textAnchor="end" className="dc-graph-group-badge">
+                      {group.badge}
+                    </text>
+                  )}
+                </g>
+              )
+            })}
+
             {layout.edges.map(({ edge, from, to, curveOffset }) => {
               const x1 = from.x + from.width / 2
               const y1 = from.y + from.height / 2
@@ -531,12 +657,12 @@ export function GraphView({
                   />
                   <circle cx={14} cy={18} r={4.5} fill={accent} />
                   <text x={26} y={22} className="dc-graph-node-title">
-                    {node.label.length > 20 ? `${node.label.slice(0, 19)}…` : node.label}
+                    {node.label.length > 23 ? `${node.label.slice(0, 22)}…` : node.label}
                   </text>
                   <text x={14} y={40} className="dc-graph-node-sub">
                     {(() => {
                       const sub = node.subtitle ?? node.kind
-                      return sub.length > 22 ? `${sub.slice(0, 21)}…` : sub
+                      return sub.length > 25 ? `${sub.slice(0, 24)}…` : sub
                     })()}
                   </text>
                   {node.badge && (
