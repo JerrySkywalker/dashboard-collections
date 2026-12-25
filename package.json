@@ -1,6 +1,6 @@
 {
   "name": "@dashboard-collections/framework",
-  "version": "0.5.0-rc.10",
+  "version": "0.5.0-rc.11",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -144,6 +144,10 @@
     "./auth": {
       "types": "./dist/auth.d.ts",
       "import": "./dist/auth.js"
+    },
+    "./cockpit": {
+      "types": "./dist/cockpit.d.ts",
+      "import": "./dist/cockpit.js"
     },
     "./styles.css": "./dist/styles.css"
   },
