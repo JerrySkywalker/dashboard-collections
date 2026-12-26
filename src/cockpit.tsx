@@ -299,6 +299,7 @@ export interface ServiceProbeCardProps {
   icon?: ReactNode
   items: readonly ServiceProbeItem[]
   onRefresh?: () => void
+  onOpenDrawer?: () => void
   refreshing?: boolean
   refreshLabel?: string
   testId?: string
@@ -309,6 +310,7 @@ export function ServiceProbeCard({
   icon,
   items,
   onRefresh,
+  onOpenDrawer,
   refreshing = false,
   refreshLabel = 'Probe',
   testId,
@@ -320,18 +322,32 @@ export function ServiceProbeCard({
           {icon}
           <span>{title}</span>
         </span>
-        {onRefresh && (
-          <button
-            type="button"
-            className="dc-ck-icon-btn"
-            aria-label={refreshLabel}
-            title={refreshLabel}
-            disabled={refreshing}
-            onClick={onRefresh}
-          >
-            <RefreshCw size={13} className={refreshing ? 'dc-ck-spin' : ''} />
-          </button>
-        )}
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+          {onRefresh && (
+            <button
+              type="button"
+              className="dc-ck-icon-btn"
+              aria-label={refreshLabel}
+              title={refreshLabel}
+              disabled={refreshing}
+              onClick={onRefresh}
+            >
+              <RefreshCw size={13} className={refreshing ? 'dc-ck-spin' : ''} />
+            </button>
+          )}
+          {onOpenDrawer && (
+            <button
+              type="button"
+              className="dc-ck-icon-btn"
+              aria-label={title}
+              title={title}
+              data-testid="service-probe-open-drawer"
+              onClick={onOpenDrawer}
+            >
+              <ChevronRight size={14} />
+            </button>
+          )}
+        </div>
       </div>
       <div className="dc-ck-probe-list">
         {items.map(item => (
