@@ -1,6 +1,6 @@
 {
   "name": "@dashboard-collections/framework",
-  "version": "0.5.0-rc.12",
+  "version": "0.5.0-rc.13",
   "private": true,
   "license": "MIT",
   "type": "module",
