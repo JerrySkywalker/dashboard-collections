@@ -761,7 +761,7 @@ export function AuthSecurityPanel({
                   <span>{labels.oidcAllowedRolesLabel ?? 'Allowed Admin Roles'}</span>
                   <input
                     type="text"
-                    placeholder="admin, ftlnav-admin"
+                    placeholder="admin, ops-admin"
                     value={oidcAllowedRoles}
                     onChange={e => setOidcAllowedRoles(e.target.value)}
                     data-testid="settings-oidc-allowed-roles"
