@@ -1,6 +1,6 @@
 {
   "name": "@dashboard-collections/framework",
-  "version": "0.5.0-rc.11",
+  "version": "0.5.0-rc.12",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -148,6 +148,10 @@
     "./cockpit": {
       "types": "./dist/cockpit.d.ts",
       "import": "./dist/cockpit.js"
+    },
+    "./desktop-chrome": {
+      "types": "./dist/desktop-chrome.d.ts",
+      "import": "./dist/desktop-chrome.js"
     },
     "./styles.css": "./dist/styles.css"
   },
